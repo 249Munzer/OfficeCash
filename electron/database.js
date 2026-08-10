@@ -34,6 +34,10 @@ const db = new Database(dbPath);
 // تفعيل ميزة الأداء والسرعة العالية في SQLite
 db.pragma('journal_mode = WAL');
 
+// تهيئة الجداول فور فتح القاعدة حتى لا تعتمد أي وحدة على الترتيب الزمني
+// لاستدعاء initDatabase() (كان SyncEngine يستعلم عن جدول settings قبل إنشائه).
+initDatabase();
+
 // إنشاء الجداول التلقائية لتطبيق أوفيس كاش
 function initDatabase() {
   // 1. جدول الإعدادات
