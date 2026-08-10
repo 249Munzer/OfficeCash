@@ -261,7 +261,7 @@ class SyncEngine {
         { name: 'expenses', rows: snap.expenses, fields: ['id', 'date', 'time', 'category', 'amount', 'statement', 'recipient', 'notes', 'createdAt'] },
         { name: 'employees', rows: snap.employees, fields: ['id', 'name', 'username', 'jobTitle', 'phone', 'passwordPin', 'color', 'isActive', 'notes', 'createdAt', 'contract'] },
         { name: 'services', rows: snap.services, fields: ['id', 'name', 'category', 'defaultPrice', 'isActive', 'notes', 'createdAt'] },
-        { name: 'day_closings', rows: snap.dayClosings, fields: ['id', 'date', 'closingTimestamp', 'totalRevenue', 'totalCash', 'totalCard', 'totalTransfer', 'totalExpenses', 'netIncome', 'entriesCount', 'physicalCashDrawer', 'cashDifference', 'closedBy', 'notes'] },
+        { name: 'day_closings', rows: snap.dayClosings, fields: ['id', 'date', 'closingTimestamp', 'totalRevenue', 'totalCash', 'totalCard', 'totalTransfer', 'totalExpenses', 'employeeCommission', 'netIncome', 'entriesCount', 'physicalCashDrawer', 'cashDifference', 'closedBy', 'notes'] },
         { name: 'attendance', rows: snap.attendance, fields: ['id', 'employeeId', 'date', 'clockIn', 'breaks', 'status', 'clockOut', 'createdAt'] },
         { name: 'settlements', rows: snap.settlements, fields: ['id', 'employeeId', 'employeeName', 'type', 'periodStart', 'periodEnd', 'grossRevenue', 'amount', 'commissionRate', 'status', 'voucherNo', 'createdAt', 'adminConfirmedAt', 'employeeConfirmedAt', 'createdBy'] },
       ];

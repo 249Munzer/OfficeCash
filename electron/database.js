@@ -65,46 +65,6 @@ function initDatabase() {
     );
   `);
 
-  // ترقية قواعد البيانات القديمة: ضمان وجود كل الأعمدة المتوقعة في الجداول
-  // (قواعد البيانات من إصدارات قديمة قد تفتقد أعمدة مثل username/passwordPin/isActive
-  //  أو تستخدم اسم active بدلاً من isActive — ALTER TABLE لا يمكن تكراره لذا نتحقق أولاً)
-  function ensureColumns(tableName, columns) {
-    const existing = db.prepare(`PRAGMA table_info(${tableName})`).all().map((c) => c.name);
-    if (existing.includes('active') && !existing.includes('isActive')) {
-      db.exec(`ALTER TABLE ${tableName} RENAME COLUMN active TO isActive`);
-      existing[existing.indexOf('active')] = 'isActive';
-    }
-    for (const [col, def] of Object.entries(columns)) {
-      if (!existing.includes(col)) {
-        db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${col} ${def}`);
-      }
-    }
-  }
-
-  ensureColumns('employees', {
-    username: 'TEXT',
-    jobTitle: 'TEXT',
-    phone: 'TEXT',
-    passwordPin: 'TEXT',
-    isActive: 'INTEGER DEFAULT 1',
-    notes: 'TEXT',
-    contract: 'TEXT',
-  });
-  ensureColumns('services', {
-    isActive: 'INTEGER DEFAULT 1',
-    notes: 'TEXT',
-  });
-  ensureColumns('expenses', {
-    time: 'TEXT',
-    notes: 'TEXT',
-  });
-  ensureColumns('day_closings', {
-    employeeCommission: 'REAL',
-  });
-  ensureColumns('financial_entries', {
-    dayClosed: 'INTEGER DEFAULT 0',
-  });
-
   // 3. جدول الخدمات - مُحدّث ليتطابق مع types.ts
   db.exec(`
     CREATE TABLE IF NOT EXISTS services (
@@ -216,6 +176,47 @@ function initDatabase() {
     );
   `);
   db.exec('CREATE INDEX IF NOT EXISTS idx_settlements_employee ON settlements(employeeId)');
+
+  // ترقية قواعد البيانات القديمة: ضمان وجود كل الأعمدة المتوقعة في الجداول.
+  // يجب أن تُستدعى بعد إنشاء جميع الجداول حتى لا تفشل ALTER TABLE على جهاز جديد
+  // (قواعد البيانات من إصدارات قديمة قد تفتقد أعمدة مثل username/passwordPin/isActive
+  //  أو تستخدم اسم active بدلاً من isActive — ALTER TABLE لا يمكن تكراره لذا نتحقق أولاً)
+  function ensureColumns(tableName, columns) {
+    const existing = db.prepare(`PRAGMA table_info(${tableName})`).all().map((c) => c.name);
+    if (existing.includes('active') && !existing.includes('isActive')) {
+      db.exec(`ALTER TABLE ${tableName} RENAME COLUMN active TO isActive`);
+      existing[existing.indexOf('active')] = 'isActive';
+    }
+    for (const [col, def] of Object.entries(columns)) {
+      if (!existing.includes(col)) {
+        db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${col} ${def}`);
+      }
+    }
+  }
+
+  ensureColumns('employees', {
+    username: 'TEXT',
+    jobTitle: 'TEXT',
+    phone: 'TEXT',
+    passwordPin: 'TEXT',
+    isActive: 'INTEGER DEFAULT 1',
+    notes: 'TEXT',
+    contract: 'TEXT',
+  });
+  ensureColumns('services', {
+    isActive: 'INTEGER DEFAULT 1',
+    notes: 'TEXT',
+  });
+  ensureColumns('expenses', {
+    time: 'TEXT',
+    notes: 'TEXT',
+  });
+  ensureColumns('day_closings', {
+    employeeCommission: 'REAL',
+  });
+  ensureColumns('financial_entries', {
+    dayClosed: 'INTEGER DEFAULT 0',
+  });
 
   console.log('✅ تم تجهيز قاعدة بيانات SQLite المحليه بنجاح في المسار:', dbPath);
 }
