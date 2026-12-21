@@ -277,13 +277,14 @@ function AppContent() {
   const handleResetAdminPin = useCallback(
     async (answers: Array<{ questionId: string; answer: string }>, newPin: string) => {
       const result = await resetAdminPin(answers, newPin, settings || undefined);
-      // مزامنة رمز المدير الجديد مع حالة التطبيق في الذاكرة حتى يعمل فوراً عند الدخول
-      if (result.ok && result.settings) {
-        await updateSettings(result.settings);
+      // الرمز الجديد حُفظ بالفعل في التخزين (عبر العملية الرئيسية في سطح المكتب)؛
+      // نعيد تحميل الحالة منه بدل حفظ ثانٍ من الواجهة، فلا جلسة بعد ليُسمح لها بحفظ الإعدادات.
+      if (result.ok) {
+        await reloadAll();
       }
       return result;
     },
-    [resetAdminPin, settings, updateSettings]
+    [resetAdminPin, settings, reloadAll]
   );
 
   // التحقق من الرمز السري لموظف (يُستخدم قبل تبديل الحساب من بوابة الموظف)
