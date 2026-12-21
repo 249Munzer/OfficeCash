@@ -361,7 +361,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.2 }}
-            className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 dark:bg-slate-900 dark:border-slate-800 p-6 space-y-4 relative"
+            className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-100 dark:bg-slate-900 dark:border-slate-800 p-6 space-y-4 relative"
           >
             <button
               onClick={handleClose}

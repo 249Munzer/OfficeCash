@@ -20,7 +20,7 @@ import {
   ViewMode,
   Settlement,
 } from './types';
-import { getTodayDateString } from './lib/formatters';
+import { getTodayDateString, formatShortDate } from './lib/formatters';
 import { makeT } from './lib/i18n';
 import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError } from './lib/electron-storage';
 import type { OfficeRegistrationInput } from './lib/auth/registration';
@@ -72,9 +72,9 @@ export default function App() {
 }
 
 function AppInner() {
-  const { showSuccess, showInfo } = useToast();
+  const { showInfo } = useToast();
   return (
-    <AuthProvider showSuccess={showSuccess} showInfo={showInfo}>
+    <AuthProvider showInfo={showInfo}>
       <AppContent />
     </AuthProvider>
   );
@@ -459,9 +459,14 @@ function AppContent() {
         <main className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">
           <Suspense
             fallback={
-              <div className="min-h-40 flex flex-col items-center justify-center gap-3 text-slate-400">
-                <div className="w-8 h-8 border-4 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-                <p className="text-xs font-bold">{t('appLoading')}</p>
+              <div className="space-y-6" role="status" aria-label={t('appLoading')} data-testid="view-skeleton">
+                <div className="oc-skeleton h-20 rounded-xl"></div>
+                <div className="grid grid-cols-1 lg:grid-cols-4 gap-4">
+                  <div className="oc-skeleton h-32 rounded-xl lg:col-span-2"></div>
+                  <div className="oc-skeleton h-32 rounded-xl"></div>
+                  <div className="oc-skeleton h-32 rounded-xl"></div>
+                </div>
+                <div className="oc-skeleton h-72 rounded-xl"></div>
               </div>
             }
           >
@@ -470,8 +475,10 @@ function AppContent() {
               entries={entries}
               expenses={expenses}
               employees={employees}
+              services={services}
               settings={settings}
               isTodayClosed={isTodayClosed}
+              isTodayLocked={lockedDates.has(today)}
               onNavigate={setCurrentView}
               onOpenFastEntry={() => setIsFastEntryOpen(true)}
               onDeleteEntry={handleDeleteEntry}
@@ -487,7 +494,7 @@ function AppContent() {
                 </p>
                 <button
                   onClick={() => setIsFastEntryOpen(true)}
-                  className="bg-emerald-600 text-white font-bold px-6 py-3 rounded-xl text-xs shadow-md"
+                  className="bg-emerald-600 text-white font-bold px-6 py-3 rounded-xl text-xs"
                 >
                   {t('openFastEntryNow')}
                 </button>
@@ -560,7 +567,7 @@ function AppContent() {
               onAddSettlement={addSettlement}
               onPrintClosingReport={(closing: DayClosing) =>
                 setPrintableData({
-                  title: t('dayClosingReportTitle', { date: closing.date }),
+                  title: t('dayClosingReportTitle', { date: formatShortDate(closing.date, settings.language) }),
                   entries: entries.filter((entry: FinancialEntry) => entry.date === closing.date),
                   expenses: expenses.filter((expense: Expense) => expense.date === closing.date),
                 })

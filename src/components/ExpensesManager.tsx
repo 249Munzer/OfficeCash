@@ -20,12 +20,14 @@ import {
   getTodayDateString,
   getCurrentTimeString,
   exportToCSV,
+  formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations, validationMessage } from '../lib/i18n';
-import { validateAmount, validateStatement } from '../lib/validation';
+import { validateAmount, validateStatement, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
+import { FieldCounter } from './FieldCounter';
 interface ExpensesManagerProps {
   expenses: Expense[];
   settings: OfficeSettings;
@@ -117,7 +119,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner & Stats */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
                 <Wallet className="w-5 h-5 text-rose-500" />
@@ -147,7 +149,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
       </div>
 
       {/* Add Expense Form Card */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm space-y-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 space-y-4">
         <h3 className="text-xs font-bold text-slate-700 uppercase tracking-wider border-b border-slate-100 pb-2">
           {t('newExpenseTitle')}
         </h3>
@@ -201,9 +203,11 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
               required
               placeholder={t('statementPlaceholder')}
               value={statement}
+              maxLength={FIELD_LIMITS.statement}
               onChange={(e) => setStatement(e.target.value)}
               className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
             />
+            <FieldCounter value={statement} max={FIELD_LIMITS.statement} />
           </div>
 
           <div>
@@ -233,7 +237,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
       </div>
 
       {/* Expenses Table */}
-      <div className="bg-white rounded-3xl shadow-sm overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         {expenses.length === 0 ? (
           <div className="p-12 text-center text-slate-400 space-y-2">
             <Wallet className="w-12 h-12 mx-auto text-slate-300" />
@@ -255,7 +259,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
                 {expenses.map((exp) => (
                   <tr key={exp.id} className="hover:bg-blue-50/20 transition-colors">
                     <td className="px-5 py-3.5 text-slate-600 font-medium">
-                      <span className="block font-bold text-slate-800">{exp.date}</span>
+                      <span className="block font-bold text-slate-800 whitespace-nowrap">{formatShortDate(exp.date, lang)}</span>
                       <span className="text-xs text-slate-400 font-mono">{exp.time}</span>
                     </td>
                     <td className="px-5 py-3.5">

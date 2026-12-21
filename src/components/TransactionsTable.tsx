@@ -39,12 +39,15 @@ import {
   exportToCSV,
   getTodayDateString,
   getDateStringFrom,
+  shortName,
+  formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations, validationMessage } from '../lib/i18n';
-import { validateAmount } from '../lib/validation';
+import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
+import { FieldCounter } from './FieldCounter';
 interface TransactionsTableProps {
   entries: FinancialEntry[];
   employees: Employee[];
@@ -158,7 +161,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   return (
     <div className="space-y-4">
       {/* Action Header & Filters Card */}
-      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl p-5 border border-slate-200/80 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
             <h2 className="text-base font-bold text-slate-900">{t('txPageTitle')}</h2>
@@ -170,7 +173,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
           <div className="flex items-center flex-wrap gap-2">
             <button
               onClick={onOpenFastEntry}
-              className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-full text-xs font-bold shadow-md shadow-blue-100 flex items-center gap-1.5 cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{t('newTransactionBtn')}</span>
@@ -207,8 +210,8 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 onChange={(e) => setDateFilter(e.target.value as any)}
                 className="w-full bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 text-xs font-medium text-slate-800"
               >
-                <option value="today">{t('filterToday', { date: today })}</option>
-                <option value="yesterday">{t('filterYesterday', { date: yesterday })}</option>
+                <option value="today">{t('filterToday', { date: formatShortDate(today, lang) })}</option>
+                <option value="yesterday">{t('filterYesterday', { date: formatShortDate(yesterday, lang) })}</option>
                 <option value="all">{t('filterAllHistory')}</option>
                 <option value="custom">{t('filterCustom')}</option>
               </select>
@@ -325,7 +328,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
       </div>
 
       {/* Main Entries Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         {filteredEntries.length === 0 ? (
           <div className="p-12 text-center text-slate-400 space-y-2">
             <Receipt className="w-12 h-12 mx-auto text-slate-300" />
@@ -353,21 +356,21 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       {index + 1}
                     </td>
                     <td className="px-4 py-3 text-slate-600 font-medium">
-                      <span className="block font-semibold text-slate-800">{entry.date}</span>
+                      <span className="block font-semibold text-slate-800 whitespace-nowrap">{formatShortDate(entry.date, lang)}</span>
                       <span className="text-xs text-slate-400 font-mono">
                         {formatTimeArabic(entry.time, lang)}
                       </span>
                     </td>
-                    <td className="px-4 py-3 font-bold text-slate-800">
-                      {entry.employeeName}
+                    <td className="px-4 py-3 font-bold text-slate-800 max-w-[9rem]">
+                      <span className="block truncate" title={entry.employeeName}>{shortName(entry.employeeName)}</span>
                     </td>
-                    <td className="px-4 py-3 font-medium text-slate-900">
-                      {entry.serviceName}
+                    <td className="px-4 py-3 font-medium text-slate-900 max-w-[10rem]">
+                      <span className="block truncate" title={entry.serviceName}>{entry.serviceName}</span>
                     </td>
-                    <td className="px-4 py-3 text-slate-500 max-w-xs truncate">
+                    <td className="px-4 py-3 text-slate-500 max-w-[10rem] truncate" title={entry.statement || undefined}>
                       {entry.statement || '—'}
                     </td>
-                    <td className="px-4 py-3 font-black text-slate-900 dir-ltr text-right">
+                    <td className="px-4 py-3 font-black text-slate-900 dir-ltr text-right whitespace-nowrap">
                       {formatCurrency(entry.amount, settings.currency, lang)}
                     </td>
                     <td className="px-4 py-3">
@@ -538,9 +541,11 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                 <input
                   type="text"
                   value={editingEntry.statement || ''}
+                  maxLength={FIELD_LIMITS.statement}
                   onChange={(e) => setEditingEntry({ ...editingEntry, statement: e.target.value })}
                   className="w-full border rounded-xl p-2.5"
                 />
+                <FieldCounter value={editingEntry.statement || ''} max={FIELD_LIMITS.statement} />
               </div>
             </div>
 
@@ -564,7 +569,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                   }
                   // لا نقل لمعاملة إلى يوم مُقفل (العملية الرئيسية ترفض ذلك أيضاً)
                   if (isLocked(editingEntry.date)) {
-                    showError(t('saveErrorDayClosed', { date: editingEntry.date }));
+                    showError(t('saveErrorDayClosed', { date: formatShortDate(editingEntry.date, lang) }));
                     return;
                   }
                   onUpdateEntry(editingEntry);

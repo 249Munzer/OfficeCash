@@ -28,7 +28,7 @@ import {
   Bell,
 } from 'lucide-react';
 import { OfficeSettings, ViewMode } from '../types';
-import { formatCurrency } from '../lib/formatters';
+import { formatCurrency, uiLocale } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
 import { AppLogo } from './AppLogo';
 
@@ -67,7 +67,7 @@ export const Header: React.FC<HeaderProps> = ({
     const updateTime = () => {
       const now = new Date();
       setTimeStr(
-        new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'ar-SA-u-ca-gregory', {
+        new Intl.DateTimeFormat(uiLocale(lang), {
           hour: '2-digit',
           minute: '2-digit',
           second: '2-digit',
@@ -111,28 +111,29 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="no-print bg-white border-b border-slate-200 text-slate-800 sticky top-0 z-30 shadow-xs">
+    <header className="no-print bg-white border-b border-slate-200 text-slate-800 sticky top-0 z-30">
       <div className="max-w-7xl mx-auto px-6 py-3.5">
         <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
           {/* Right Section: Office Branding & Page Title */}
-          <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center shadow-md shadow-blue-200 shrink-0 overflow-hidden">
+          <div className="flex items-center gap-3 min-w-0 md:max-w-[34%]">
+            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
               <AppLogo size={36} className="text-blue-600 dark:text-white" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-lg font-extrabold text-blue-600 dark:text-white tracking-tight">
-                  {settings.officeName}
-                </h1>
-              </div>
-              <p className="text-xs text-slate-400 font-medium">
+            <div className="min-w-0">
+              <h1
+                className="text-lg font-extrabold text-blue-600 dark:text-white tracking-tight truncate"
+                title={settings.officeName}
+              >
+                {settings.officeName}
+              </h1>
+              <p className="text-xs text-slate-400 font-medium truncate">
                 {getViewTitle(currentView)}
               </p>
             </div>
           </div>
 
           {/* Center Section: Search Bar */}
-          <div className="relative flex-1 max-w-md mx-2">
+          <div className="relative flex-1 min-w-[12rem] max-w-md mx-2">
             <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
               <Search className="w-4 h-4" />
             </div>
@@ -207,7 +208,7 @@ export const Header: React.FC<HeaderProps> = ({
             {/* Primary Fast Entry Action */}
             <button
               onClick={onOpenFastEntry}
-              className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-full text-xs font-bold shadow-md shadow-blue-100 transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
+              className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
               title={t('fastEntryTooltip')}
             >
               <PlusCircle className="w-4 h-4" />

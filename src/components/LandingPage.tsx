@@ -21,7 +21,6 @@ import {
   Wifi,
   Lock,
   Radio,
-  Sparkles,
   AlertCircle,
   FileCheck,
   RefreshCw,
@@ -155,14 +154,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
   return (
     <div className="min-h-dvh bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col justify-between relative overflow-x-hidden dir-rtl font-sans">
-      {/* Background Ambient Glow (kept subtle, moved away from the hero text) */}
-      <div className="absolute bottom-0 left-1/4 w-96 h-96 bg-blue-500/5 dark:bg-blue-600/5 rounded-full blur-3xl pointer-events-none"></div>
 
       {/* Top Brand Navigation Bar */}
       <header className="border-b border-slate-200 bg-white/80 dark:border-slate-800/80 dark:bg-slate-950/80 backdrop-blur-md sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-blue-600 to-blue-500 flex items-center justify-center text-white shadow-lg shadow-blue-500/20">
+            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white">
               <Building2 className="w-5 h-5" />
             </div>
             <div>
@@ -186,13 +183,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         {/* Left Column (Hero Info & Features) */}
         <div className="lg:col-span-6 space-y-6">
           <div className="inline-flex items-center gap-2 bg-blue-50 border border-blue-200 text-blue-700 dark:bg-blue-950/70 dark:border-blue-800/60 dark:text-blue-300 px-3.5 py-1.5 rounded-full text-xs font-bold">
-            <Sparkles className="w-4 h-4 text-blue-600 dark:text-blue-400" />
             <span>{t('heroBadge')}</span>
           </div>
 
           <h1 className="text-3xl sm:text-5xl font-black leading-tight text-slate-900 dark:text-white tracking-tight">
             {t('heroTitle1')}{' '}
-            <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-600 to-blue-500 dark:from-blue-400 dark:to-blue-300">
+            <span className="text-blue-600 dark:text-blue-400">
               {t('heroTitleHighlight')}
             </span>{' '}
             {t('heroTitle2')}
@@ -204,7 +200,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
           {/* Core Feature Highlights */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
-            <div className="bg-white border border-slate-200 shadow-sm dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
+            <div className="bg-white border border-slate-200 dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
               <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400 flex items-center justify-center">
                 <Lock className="w-5 h-5" />
               </div>
@@ -214,7 +210,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 shadow-sm dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
+            <div className="bg-white border border-slate-200 dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
               <div className="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 dark:bg-blue-500/10 dark:text-blue-400 flex items-center justify-center">
                 <Users className="w-5 h-5" />
               </div>
@@ -224,7 +220,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 shadow-sm dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
+            <div className="bg-white border border-slate-200 dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
               <div className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-500/10 dark:text-emerald-400 flex items-center justify-center">
                 <Radio className="w-5 h-5" />
               </div>
@@ -234,7 +230,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </p>
             </div>
 
-            <div className="bg-white border border-slate-200 shadow-sm dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
+            <div className="bg-white border border-slate-200 dark:bg-slate-900/90 dark:border-slate-800 p-4 rounded-2xl space-y-2">
               <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-600 dark:bg-rose-500/10 dark:text-rose-400 flex items-center justify-center">
                 <FileCheck className="w-5 h-5" />
               </div>
@@ -247,7 +243,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
 
         {/* Right Column (Auth Gateway Forms) */}
-        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-3xl p-6 sm:p-8 shadow-xl dark:bg-slate-900/90 dark:border-slate-800 dark:shadow-2xl space-y-6 relative">
+        <div className="lg:col-span-6 bg-white border border-slate-200 rounded-xl p-6 sm:p-8 dark:bg-slate-900/90 dark:border-slate-800 space-y-6 relative">
           {/* Form Tabs Switcher */}
           <div className="grid grid-cols-3 gap-1 bg-slate-100 border border-slate-200 dark:bg-slate-950 dark:border-slate-800 p-1.5 rounded-2xl">
             <button
@@ -257,7 +253,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               }}
               className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                 activeTab === 'login'
-                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
+                  ? 'bg-blue-600 text-white'
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -271,7 +267,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               }}
               className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                 activeTab === 'register'
-                  ? 'bg-blue-600 text-white shadow-lg shadow-blue-600/30'
+                  ? 'bg-blue-600 text-white'
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -285,7 +281,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               }}
               className={`py-2.5 text-xs font-bold rounded-xl transition-all cursor-pointer ${
                 activeTab === 'lan_join'
-                  ? 'bg-emerald-600 text-white shadow-lg shadow-emerald-600/30'
+                  ? 'bg-emerald-600 text-white'
                   : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
               }`}
             >
@@ -478,7 +474,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-emerald-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+                className="w-full py-3.5 bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
               >
                 <Wifi className="w-4 h-4" />
                 <span>{t('lanJoinBtn')}</span>

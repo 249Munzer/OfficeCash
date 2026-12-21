@@ -1,3 +1,4 @@
+import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { Dashboard } from './Dashboard';
@@ -71,24 +72,18 @@ const noProps = {
   onDeleteEntry: vi.fn(),
 };
 
-// تحويل الأرقام العربية-الهندية (١٥٠) إلى غربية (150) وإزالة فاصل الآلاف لمقارنة المبالغ
-const toWestern = (txt: string): string =>
-  txt.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[^\d.\-]/g, '');
+// استخراج الرقم من نص مثل "الصافي: 1,150 ر.س"
+const toNumber = (txt: string): number => parseFloat(txt.replace(/[^\d.\-]/g, '')) || 0;
 
-const netCardValue = (): number => {
-  const labelEl = screen.getByText(ar.netProfitFinal);
-  const card = labelEl.closest('.bg-blue-50') as HTMLElement;
-  const valueEl = card.querySelector('.text-2xl') as HTMLElement;
-  return parseFloat(toWestern(valueEl.textContent || '')) || 0;
-};
+const netCardValue = (): number => toNumber(screen.getByTestId('net-line').textContent || '');
 
-const commissionLine = (): HTMLElement | null => {
-  const labelEl = screen.getByText(ar.netProfitFinal);
-  const card = labelEl.closest('.bg-blue-50') as HTMLElement;
-  return card.querySelector('.text-rose-600');
-};
+const commissionLine = (): HTMLElement | null => screen.queryByTestId('commission-line');
 
-function renderDashboard(entries: FinancialEntry[], employees: Employee[]) {
+function renderDashboard(
+  entries: FinancialEntry[],
+  employees: Employee[],
+  extra: Partial<React.ComponentProps<typeof Dashboard>> = {}
+) {
   render(
     <Dashboard
       entries={entries}
@@ -96,6 +91,7 @@ function renderDashboard(entries: FinancialEntry[], employees: Employee[]) {
       employees={employees}
       settings={settings}
       {...noProps}
+      {...extra}
     />
   );
 }
@@ -119,5 +115,58 @@ describe('Dashboard net profit after commission', () => {
     // لا مستحق (راتب فقط) → صافي = 500 - 100 = 400
     expect(netCardValue()).toBe(400);
     expect(commissionLine()).toBeNull();
+  });
+});
+
+describe('Dashboard design-review states', () => {
+  it('abbreviates a multi-million total and keeps the full value on hover', () => {
+    renderDashboard([entry('e1', 'emp-2', 'خالد', 2987652.75)], [salaried]);
+    const hero = screen.getByTestId('hero-revenue');
+    expect(hero.textContent).toBe('2.99 مليون ر.س');
+    // العملة في عنصر مستقل أصغر حتى لا تلتصق بما بعدها
+    expect(hero.querySelector('bdi span')?.textContent).toBe('ر.س');
+    expect(hero.getAttribute('title')).toContain('2,987,652.75');
+  });
+
+  it('hides delete / close-day / new-entry actions on a locked day', () => {
+    renderDashboard([entry('e1', 'emp-1', 'أحمد', 100)], [ahmed], { isTodayClosed: true, isTodayLocked: true });
+    expect(screen.getByText(ar.dayLockedViewOnly)).toBeTruthy();
+    expect(screen.queryByText(ar.delete)).toBeNull();
+    expect(screen.queryByText(ar.closeDailyBtn)).toBeNull();
+    expect(screen.queryByText(ar.newEntryF2)).toBeNull();
+  });
+
+  it('keeps editing actions when the day is closed but auto-lock is off', () => {
+    renderDashboard([entry('e1', 'emp-1', 'أحمد', 100)], [ahmed], { isTodayClosed: true, isTodayLocked: false });
+    expect(screen.queryByText(ar.dayLockedViewOnly)).toBeNull();
+    expect(screen.getByText(ar.delete)).toBeTruthy();
+    expect(screen.queryByText(ar.closeDailyBtn)).toBeNull();
+  });
+
+  it('shows first-run steps instead of zero cards when there are no entries at all', () => {
+    renderDashboard([], [ahmed], { services: [] });
+    expect(screen.getByTestId('dashboard-onboarding')).toBeTruthy();
+    expect(screen.getByText(ar.onboardStepServices)).toBeTruthy();
+    expect(screen.queryByTestId('hero-revenue')).toBeNull();
+  });
+
+  it('shows first and family name only for long employee names', () => {
+    const longName = 'عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني';
+    renderDashboard([entry('e1', 'emp-1', longName, 100)], [{ ...ahmed, name: longName }]);
+    const cells = screen.getAllByTitle(longName);
+    expect(cells.length).toBeGreaterThan(0);
+    cells.forEach((el) => expect(el.textContent).toBe('عبدالرحمن القحطاني'));
+  });
+});
+
+describe('Dashboard hero facts layout', () => {
+  it('puts net and commission on separate labelled rows with isolated amounts', () => {
+    renderDashboard([entry('e1', 'emp-1', 'أحمد', 1000)], [ahmed]);
+    const net = screen.getByTestId('net-line');
+    const commission = screen.getByTestId('commission-line');
+    // كل مبلغ داخل bdi خاص به، وليس في نفس السطر مع الآخر
+    expect(net.querySelector('bdi')).not.toBeNull();
+    expect(commission.querySelector('bdi')).not.toBeNull();
+    expect(net.closest('div')).not.toBe(commission.closest('div'));
   });
 });

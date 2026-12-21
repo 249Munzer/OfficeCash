@@ -7,6 +7,7 @@ import React, { useState } from 'react';
 import { Users, ShieldCheck, LogOut } from 'lucide-react';
 import type { Employee } from '../../types';
 import type { makeT } from '../../lib/i18n';
+import { shortName } from '../../lib/formatters';
 
 interface EmployeeSwitcherModalProps {
   t: ReturnType<typeof makeT>;
@@ -75,7 +76,7 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-      <div className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-5">
+      <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 p-6 space-y-5">
         <div className="text-center space-y-1">
           <div className="w-12 h-12 mx-auto bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
             <Users className="w-6 h-6" />
@@ -108,8 +109,8 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
                 >
                   {emp.name.charAt(0)}
                 </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900">{emp.name}</h4>
+                <div className="min-w-0">
+                  <h4 className="text-xs font-bold text-slate-900 truncate" title={emp.name}>{shortName(emp.name)}</h4>
                   <span className="text-xs text-slate-400 block">
                     {isCurrent
                       ? t('registeredEmployee')

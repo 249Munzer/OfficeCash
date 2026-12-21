@@ -28,7 +28,6 @@ import { makeT } from '../lib/i18n';
 /**
  * خيارات مُقدِّم المصادقة (اختيارية للتوست).
  * @typedef {Object} AuthProviderOptions
- * @property {Function} [showSuccess] - دالة إظهار رسالة نجاح
  * @property {Function} [showInfo] - دالة إظهار رسالة معلومة
  */
 
@@ -66,7 +65,6 @@ export interface ResetPinResult {
 }
 
 export interface AuthProviderOptions {
-  showSuccess?: (message: string, duration?: number) => void;
   showInfo?: (message: string, duration?: number) => void;
 }
 
@@ -122,7 +120,6 @@ export function useAuthContext(): AuthContextValue {
  */
 export const AuthProvider: React.FC<AuthProviderOptions & { children: React.ReactNode }> = ({
   children,
-  showSuccess,
   showInfo,
 }) => {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -210,7 +207,6 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           return false;
         }
         applySession(result.session);
-        if (showSuccess) showSuccess(`مرحباً بك، ${targetEmp.name}!`);
         return true;
       }
 
@@ -238,10 +234,9 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       setSession(nextSession);
       setRole('employee');
       setActiveEmployeeId(targetEmp.id);
-      if (showSuccess) showSuccess(`مرحباً بك، ${targetEmp.name}!`);
       return true;
     },
-    [showSuccess, throttled, notifyLocked, applySession]
+    [throttled, notifyLocked, applySession]
   );
 
   const loginAsAdmin = useCallback(
@@ -254,7 +249,6 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           return false;
         }
         applySession(result.session);
-        if (showSuccess) showSuccess('مرحباً بك في لوحة الإدارة!');
         return true;
       }
 
@@ -284,10 +278,9 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       setRole('admin');
       // لا نُبقي موظفاً مختاراً من جلسة سابقة على بوابة الموظف بعد دخول المدير
       setActiveEmployeeId('');
-      if (showSuccess) showSuccess('مرحباً بك في لوحة الإدارة!');
       return true;
     },
-    [showSuccess, throttled, notifyLocked, applySession]
+    [throttled, notifyLocked, applySession]
   );
 
   // التحقق من الرمز السري لموظف دون إنشاء جلسة (يُستخدم عند تبديل الحساب من بوابة الموظف)
@@ -434,7 +427,6 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           const result = await desktop.authCreateOffice(newSettings);
           if (!result.ok || !result.session) return { ok: false, error: result.error || 'storage' };
           applySession(result.session);
-          if (showSuccess) showSuccess(`تم إنشاء مكتب "${newSettings.officeName}" بنجاح!`, 6000);
           return { ok: true, officeName: newSettings.officeName };
         }
 
@@ -445,14 +437,13 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
 
         await saveSettingsElectron(newSettings);
 
-        if (showSuccess) showSuccess(`تم إنشاء مكتب "${newSettings.officeName}" بنجاح!`, 6000);
         return { ok: true, officeName: newSettings.officeName };
       } catch (error) {
         console.error('Failed to create office:', error);
         return { ok: false, error: 'storage' };
       }
     },
-    [showSuccess]
+    []
   );
 
   const value = useMemo<AuthContextValue>(

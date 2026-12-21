@@ -46,9 +46,9 @@ export function ToastItem({ toast, onRemove }: ToastItemProps) {
   return (
     <motion.div
       layout
-      initial={{ opacity: 0, y: 50, scale: 0.9 }}
+      initial={{ opacity: 0, y: -30, scale: 0.95 }}
       animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, x: 100, scale: 0.9 }}
+      exit={{ opacity: 0, y: -20, scale: 0.95 }}
       transition={{ duration: 0.2, ease: 'easeOut' }}
       className={`${config.bgClass} ${config.borderClass} border text-white rounded-xl shadow-lg px-4 py-3 flex items-center gap-3 min-w-[300px] max-w-md cursor-pointer`}
       onClick={() => onRemove(toast.id)}

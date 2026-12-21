@@ -33,13 +33,14 @@ import {
 import { OfficeSettings } from '../types';
 import { exportBackupJSON, importBackupJSON, backupNow, openBackupsFolder } from '../lib/electron-storage';
 import { makeT, validationMessage } from '../lib/i18n';
-import { validateOfficeName, validatePhone } from '../lib/validation';
+import { validateOfficeName, validatePhone, FIELD_LIMITS } from '../lib/validation';
 import { SecurityQuestionsSection } from './settings/SecurityQuestionsSection';
 import { ConfirmModal } from './ConfirmModal';
 import { DangerZoneModal, DangerZoneMode } from './DangerZoneModal';
 import { LegalModal, LegalDocType } from './LegalModal';
 import { useToast } from './Toast';
 
+import { FieldCounter } from './FieldCounter';
 interface SettingsManagerProps {
   settings: OfficeSettings;
   onUpdateSettings: (settings: OfficeSettings) => void;
@@ -187,7 +188,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex items-center justify-between">
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 flex items-center justify-between">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Settings className="w-5 h-5 text-slate-700" />
@@ -204,7 +205,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
         {/* Main Settings Form (2 Cols) */}
         <div className="lg:col-span-2 space-y-6">
           {/* Language & Appearance Preferences */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-4">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-2">
               <Palette className="w-4 h-4 text-blue-600" />
               <span>{t('languageAppearance')}</span>
@@ -294,7 +295,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
           </div>
 
           {/* Office Identity */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-4">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center justify-between gap-2">
               <span className="flex items-center gap-2">
                 <Building2 className="w-4 h-4 text-blue-600" />
@@ -362,9 +363,11 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                     type="text"
                     required
                     value={formData.officeName}
+                    maxLength={FIELD_LIMITS.officeName}
                     onChange={(e) => setFormData({ ...formData, officeName: e.target.value })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 font-bold text-slate-900"
                   />
+                  <FieldCounter value={formData.officeName} max={FIELD_LIMITS.officeName} />
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -373,6 +376,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                     <input
                       type="text"
                       value={formData.licenseNumber}
+                      maxLength={FIELD_LIMITS.license}
                       onChange={(e) => setFormData({ ...formData, licenseNumber: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800"
                     />
@@ -519,7 +523,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
         {/* System Panel (1 Col) */}
         <div className="space-y-6">
           {/* Backup & Maintenance */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-5">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-5">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">
               {t('backupDataTitle')}
             </h3>
@@ -573,7 +577,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
           </div>
 
           {/* Legal Documents */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-3">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-2">
               <Scale className="w-4 h-4 text-blue-600" />
               <span>{t('legalTitle')}</span>
@@ -597,7 +601,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
           </div>
 
           {/* Danger Zone */}
-          <div className="oc-danger-zone bg-red-600 rounded-2xl p-6 border border-red-700 shadow-md shadow-red-200/60 space-y-3">
+          <div className="oc-danger-zone bg-red-600 rounded-2xl p-6 border border-red-700 space-y-3">
             <h3 className="text-xs font-bold text-white uppercase tracking-wider border-b border-white/20 pb-2 flex items-center gap-2">
               <ShieldAlert className="w-4 h-4 text-white" />
               <span>{t('dangerZoneTitle')}</span>
@@ -621,7 +625,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
           </div>
 
           {/* Logout (Safe Exit — below Danger Zone) */}
-          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-3">
+          <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-3">
             <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center gap-2">
               <LogOut className="w-4 h-4 text-blue-600" />
               <span>{t('logoutTitle')}</span>

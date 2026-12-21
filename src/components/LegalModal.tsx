@@ -76,7 +76,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             animate={{ scale: 1, opacity: 1, y: 0 }}
             exit={{ scale: 0.95, opacity: 0, y: 16 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
-            className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-3xl bg-white dark:bg-slate-900 shadow-2xl shadow-black/20 border border-slate-200 dark:border-slate-700 flex flex-col"
+            className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-2xl shadow-black/20 border border-slate-200 dark:border-slate-700 flex flex-col"
           >
             <div className="flex items-center justify-between gap-3 px-6 py-4 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/60">
               <div className="flex items-center gap-3">
