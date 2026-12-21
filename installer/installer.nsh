@@ -64,10 +64,14 @@ LangString UN_KEEPDATA_CHECK 1025 "احتفظ ببيانات مكتبي وقاع
 ; ----------------------------- معالج الإلغاء: صفحة الحفاظ على البيانات -----------------------------
 !ifdef BUILD_UNINSTALLER
   Var UnKeepDataCheckbox
+  ; حالة خيار «احتفظ ببياناتي» تُحفظ هنا عند مغادرة الصفحة (1 = احتفظ، 0 = احذف)
+  Var UnKeepData
 !endif
 
 !macro customUnInit
   StrCpy $UnKeepDataCheckbox ""
+  ; الافتراضي: الاحتفاظ بالبيانات (يشمل الإلغاء الصامت وأي مسار لا تظهر فيه الصفحة)
+  StrCpy $UnKeepData "1"
 !macroend
 
 !macro customUnWelcomePage
@@ -85,16 +89,20 @@ LangString UN_KEEPDATA_CHECK 1025 "احتفظ ببيانات مكتبي وقاع
     ${NSD_SetState} $UnKeepDataCheckbox 1
     nsDialogs::Show
   FunctionEnd
+  ; تُقرأ حالة الخانة عند مغادرة الصفحة: بعد المغادرة تُدمَّر عناصر nsDialogs
+  ; وقراءتها لاحقاً تُرجع 0 دائماً، فكان ذلك يحذف البيانات حتى لو بقي الخيار محدداً
+  Function un.LeaveKeepDataPage
+    ${NSD_GetState} $UnKeepDataCheckbox $UnKeepData
+  FunctionEnd
   PageEx un.custom
-    PageCallbacks un.ShowKeepDataPage
+    PageCallbacks un.ShowKeepDataPage un.LeaveKeepDataPage
   PageExEnd
 !macroend
 
 ; ----------------------------- منطق حذف البيانات عند الإلغاء -----------------------------
 !macro customUnInstall
   ${IfNot} ${Silent}
-    ${NSD_GetState} $UnKeepDataCheckbox $0
-    ${If} $0 == 0
+    ${If} $UnKeepData == 0
       ; المستخدم اختار الحذف الكامل: حذف مجلد بيانات التطبيق نهائياً
       ${if} $installMode == "all"
         SetShellVarContext current
