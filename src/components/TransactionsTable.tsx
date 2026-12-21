@@ -22,6 +22,7 @@ import {
   Receipt,
   PlusCircle,
   X,
+  Lock,
 } from 'lucide-react';
 import {
   FinancialEntry,
@@ -54,6 +55,8 @@ interface TransactionsTableProps {
   onUpdateEntry: (entry: FinancialEntry) => void;
   onDeleteEntry: (id: string) => void;
   onPrintReport?: () => void;
+  /** تواريخ الأيام المُقفلة: معاملاتها للعرض فقط (لا تعديل ولا حذف) */
+  lockedDates?: Set<string>;
 }
 
 export const TransactionsTable: React.FC<TransactionsTableProps> = ({
@@ -66,7 +69,9 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   onUpdateEntry,
   onDeleteEntry,
   onPrintReport,
+  lockedDates,
 }) => {
+  const isLocked = (date: string) => !!lockedDates && lockedDates.has(date);
   const [selectedEmployeeId, setSelectedEmployeeId] = useState<string>('all');
   const [selectedServiceId, setSelectedServiceId] = useState<string>('all');
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('all');
@@ -375,6 +380,15 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       </span>
                     </td>
                     <td className="px-4 py-3 text-center">
+                      {isLocked(entry.date) ? (
+                        <span
+                          className="inline-flex items-center gap-1 text-xs font-bold text-slate-400"
+                          title={t('closedDayCannotEdit')}
+                        >
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>{t('closedDayLocked')}</span>
+                        </span>
+                      ) : (
                       <div className="flex items-center justify-center gap-1">
                         <button
                           onClick={() => setEditingEntry(entry)}
@@ -391,6 +405,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
                       </div>
+                      )}
                     </td>
                   </tr>
                 ))}
@@ -545,6 +560,11 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                   }
                   if (!editingEntry.date || !editingEntry.time || !editingEntry.employeeId || !editingEntry.serviceId) {
                     showError(t('feValidation'));
+                    return;
+                  }
+                  // لا نقل لمعاملة إلى يوم مُقفل (العملية الرئيسية ترفض ذلك أيضاً)
+                  if (isLocked(editingEntry.date)) {
+                    showError(t('saveErrorDayClosed', { date: editingEntry.date }));
                     return;
                   }
                   onUpdateEntry(editingEntry);

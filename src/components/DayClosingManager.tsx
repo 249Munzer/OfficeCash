@@ -38,6 +38,7 @@ import {
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
 import { buildDayCloseSettlements, commissionTotalForEntries, computeNetIncome } from '../lib/settlement';
+import { reconcileDrawer, cashExpensesOf } from '../lib/cashDrawer';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
@@ -89,14 +90,22 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
   const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission);
 
   // Physical Cash Counter Input
-  const [physicalCash, setPhysicalCash] = useState<string>(String(totalCash));
+  // الرصيد الافتتاحي (الفكّة) + المصروفات النقدية تدخل في حساب النقد المتوقع في الدرج
+  const [openingCash, setOpeningCash] = useState<string>('0');
+  const [physicalCash, setPhysicalCash] = useState<string>(String(totalCash - cashExpensesOf(todayExpenses)));
   const [closedBy, setClosedBy] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [showCloseConfirmModal, setShowCloseConfirmModal] = useState<boolean>(false);
   const { showSuccess, showInfo } = useToast();
 
   const numPhysicalCash = parseFloat(physicalCash) || 0;
-  const cashDifference = numPhysicalCash - totalCash;
+  const drawer = reconcileDrawer({
+    openingCash: parseFloat(openingCash) || 0,
+    entries: todayEntries,
+    expenses: todayExpenses,
+    physicalCash: numPhysicalCash,
+  });
+  const cashDifference = drawer.difference;
 
   // Check if today is already closed
   const existingTodayClosing = dayClosings.find((c) => c.date === today);
@@ -119,6 +128,9 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
       employeeCommission,
       netIncome,
       entriesCount: todayEntries.length,
+      openingCash: drawer.openingCash,
+      cashExpenses: drawer.cashExpenses,
+      expectedCash: drawer.expectedCash,
       physicalCashDrawer: numPhysicalCash,
       cashDifference,
       closedBy: closedBy.trim(),
@@ -237,6 +249,33 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
           <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 pt-2">
             {t('cashReconcileTitle')}
           </h3>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">{t('openingCashLabel')}</label>
+              <input
+                type="number"
+                step="any"
+                min="0"
+                value={openingCash}
+                onChange={(e) => setOpeningCash(e.target.value)}
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr text-right"
+              />
+            </div>
+            <div>
+              <span className="block text-xs font-bold text-slate-700 mb-1">{t('cashExpensesLabel')}</span>
+              <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-base font-bold text-rose-700 dir-ltr text-right">
+                {formatCurrency(drawer.cashExpenses, settings.currency, lang)}
+              </div>
+            </div>
+            <div>
+              <span className="block text-xs font-bold text-slate-700 mb-1">{t('expectedCashLabel')}</span>
+              <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 text-base font-black text-blue-800 dir-ltr text-right" title={t('expectedCashFormula')}>
+                {formatCurrency(drawer.expectedCash, settings.currency, lang)}
+              </div>
+              <span className="block text-[11px] text-slate-400 mt-1">{t('expectedCashFormula')}</span>
+            </div>
+          </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>

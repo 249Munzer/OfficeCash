@@ -2,6 +2,7 @@ const fs = require('fs');
 const Database = require('better-sqlite3');
 const path = require('path');
 const { app } = require('electron');
+const { ensureSyncSchema } = require('./tables');
 
 // تحديد مسار حفظ قاعدة البيانات في مجلد بيانات التطبيق المحتفظ به تلقائياً
 // ملاحظة: بعد إضافة productName أعلى package.json تغيّر اسم مجلد بيانات التطبيق
@@ -134,9 +135,15 @@ function initDatabase() {
   `);
 
   // ضمان عدم تكرار إغلاق اليوم الواحد أكثر من مرة (منع الإغلاق المزدوج)
+  // نحتفظ بأحدث إقفال لكل تاريخ بحسب وقت الإقفال (المعرّفات نصوص لا تعبّر عن الترتيب الزمني)
   db.exec(`
     DELETE FROM day_closings
-    WHERE id NOT IN (SELECT MAX(id) FROM day_closings GROUP BY date)
+    WHERE rowid NOT IN (
+      SELECT rowid FROM (
+        SELECT rowid, ROW_NUMBER() OVER (PARTITION BY date ORDER BY closingTimestamp DESC, rowid DESC) AS rn
+        FROM day_closings
+      ) WHERE rn = 1
+    )
   `);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_day_closings_date ON day_closings(date)');
 
@@ -202,21 +209,36 @@ function initDatabase() {
     isActive: 'INTEGER DEFAULT 1',
     notes: 'TEXT',
     contract: 'TEXT',
+    updatedAt: 'TEXT',
   });
   ensureColumns('services', {
     isActive: 'INTEGER DEFAULT 1',
     notes: 'TEXT',
+    updatedAt: 'TEXT',
   });
   ensureColumns('expenses', {
     time: 'TEXT',
     notes: 'TEXT',
+    // طريقة دفع المصروف: النقدي يُخصم من رصيد الدرج المتوقع عند الإقفال
+    paymentMethod: "TEXT DEFAULT 'cash'",
+    updatedAt: 'TEXT',
   });
   ensureColumns('day_closings', {
     employeeCommission: 'REAL',
+    openingCash: 'REAL',
+    cashExpenses: 'REAL',
+    expectedCash: 'REAL',
+    updatedAt: 'TEXT',
   });
   ensureColumns('financial_entries', {
     dayClosed: 'INTEGER DEFAULT 0',
+    updatedAt: 'TEXT',
   });
+  ensureColumns('attendance', { updatedAt: 'TEXT' });
+  ensureColumns('settlements', { updatedAt: 'TEXT' });
+
+  // جدول علامات الحذف وتعبئة updatedAt للصفوف القديمة (أساس المزامنة الآمنة)
+  ensureSyncSchema(db);
 
   console.log('✅ تم تجهيز قاعدة بيانات SQLite المحليه بنجاح في المسار:', dbPath);
 }

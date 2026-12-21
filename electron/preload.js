@@ -38,8 +38,24 @@ try {
     getSettings: () => ipcRenderer.invoke('db:getSettings'),
     saveSettings: (settings) => ipcRenderer.invoke('db:saveSettings', settings),
 
+    // المصادقة: التحقق من الرموز وإنشاء الجلسة يتمّان في العملية الرئيسية
+    authLoginAdmin: (pin) => ipcRenderer.invoke('auth:loginAdmin', pin),
+    authLoginEmployee: (employeeId, pin) => ipcRenderer.invoke('auth:loginEmployee', employeeId, pin),
+    authVerifyEmployeePin: (employeeId, pin) => ipcRenderer.invoke('auth:verifyEmployeePin', employeeId, pin),
+    authVerifySecurityAnswers: (answers) => ipcRenderer.invoke('auth:verifySecurityAnswers', answers),
+    authResetAdminPin: (answers, newPin) => ipcRenderer.invoke('auth:resetAdminPin', answers, newPin),
+    authCreateOffice: (settings) => ipcRenderer.invoke('auth:createOffice', settings),
+    authLogout: () => ipcRenderer.invoke('auth:logout'),
+
     loadAuthSession: () => ipcRenderer.invoke('db:loadAuthSession'),
     saveAuthSession: (session) => ipcRenderer.invoke('db:saveAuthSession', session),
+
+    // حفظ وحذف فردي لأي نوع سجل (بدل استبدال الجدول كاملاً)
+    upsertRecord: (kind, row) => ipcRenderer.invoke('db:upsertRecord', kind, row),
+    deleteRecord: (kind, id) => ipcRenderer.invoke('db:deleteRecord', kind, id),
+    importBackup: (data) => ipcRenderer.invoke('db:importBackup', data),
+    backupNow: () => ipcRenderer.invoke('db:backupNow'),
+    openBackupsFolder: () => ipcRenderer.invoke('db:openBackupsFolder'),
 
     resetToDemoData: () => ipcRenderer.invoke('db:resetToDemoData'),
     clearData: () => ipcRenderer.invoke('db:clearData'),
@@ -48,13 +64,16 @@ try {
     // مزامنة الشبكة المحلية
     syncGetState: () => ipcRenderer.invoke('db:syncGetState'),
     syncJoin: (code) => ipcRenderer.invoke('db:syncSetState', code),
+    // يجب إزالة نفس الدالة المغلِّفة التي سُجّلت، وإلا يبقى المستمع ويتراكم مع كل إعادة تركيب
     onSyncStatus: (callback) => {
-      ipcRenderer.on('sync:status', (_event, status) => callback(status));
-      return () => ipcRenderer.removeListener('sync:status', callback);
+      const handler = (_event, status) => callback(status);
+      ipcRenderer.on('sync:status', handler);
+      return () => ipcRenderer.removeListener('sync:status', handler);
     },
     onP2PSync: (callback) => {
-      ipcRenderer.on('p2p:state-updated', () => callback());
-      return () => ipcRenderer.removeListener('p2p:state-updated', callback);
+      const handler = () => callback();
+      ipcRenderer.on('p2p:state-updated', handler);
+      return () => ipcRenderer.removeListener('p2p:state-updated', handler);
     },
 
     // طباعة سريعة وفتح النوافذ

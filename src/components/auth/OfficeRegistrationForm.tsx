@@ -153,7 +153,7 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
     try {
       const result = await onCreate(data);
       if (!result.ok) {
-        setFormError(t('regErrStorage'));
+        setFormError(result.error === 'office-exists' ? t('regErrOfficeExists') : t('regErrStorage'));
       }
     } finally {
       setSubmitting(false);
