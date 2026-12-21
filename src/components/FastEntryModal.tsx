@@ -261,7 +261,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
               <option value="">{t('feNoServiceOption')}</option>
               {activeServices.map((srv) => (
                 <option key={srv.id} value={srv.id}>
-                  {srv.name} ({srv.category}) — {srv.defaultPrice} {settings.currency}
+                  {srv.name}{srv.category ? ` (${srv.category})` : ''} — {srv.defaultPrice} {settings.currency}
                 </option>
               ))}
             </select>

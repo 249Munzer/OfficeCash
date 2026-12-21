@@ -1,14 +1,41 @@
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import {defineConfig} from 'vite';
+import {defineConfig, type Plugin} from 'vite';
+
+// سياسة أمان المحتوى (CSP) تُحقن في نسخة الإنتاج فقط: خادم التطوير يحتاج سكربتات inline لـ HMR.
+// تمنع تحميل أو تنفيذ أي سكربت من خارج التطبيق (حماية من حقن الشيفرة في نافذة لها صلاحية القاعدة).
+const PRODUCTION_CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' data: https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'none'",
+].join('; ');
+
+function cspPlugin(): Plugin {
+  return {
+    name: 'officecash-csp',
+    apply: 'build',
+    transformIndexHtml(html) {
+      return html.replace(
+        '<meta charset="UTF-8" />',
+        `<meta charset="UTF-8" />\n    <meta http-equiv="Content-Security-Policy" content="${PRODUCTION_CSP}" />`
+      );
+    },
+  };
+}
 
 export default defineConfig(() => {
   return {
     // Use relative paths for production builds so assets load correctly
     // when Electron loads the HTML file via file:// protocol
     base: './',
-    plugins: [react(), tailwindcss()],
+    plugins: [react(), tailwindcss(), cspPlugin()],
     resolve: {
       alias: {
         '@': path.resolve(__dirname, '.'),

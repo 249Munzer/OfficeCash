@@ -80,6 +80,11 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
       showError(validationMessage(priceResult.code, t));
       return;
     }
+    // القسم إلزامي: لا نعتمد على ما تعرضه القائمة شكلياً، بل على القيمة المختارة فعلاً
+    if (!category.trim()) {
+      showError(t('serviceCategoryRequired'));
+      return;
+    }
     const price = parseFloat(defaultPrice);
 
     onAddService({
@@ -109,6 +114,11 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
         showError(validationMessage(priceResult.code, t));
         return;
       }
+    }
+
+    if (!editingService.category?.trim()) {
+      showError(t('serviceCategoryRequired'));
+      return;
     }
 
     onUpdateService(editingService);
@@ -223,15 +233,21 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                       {srv.name}
                     </td>
                     <td className="px-5 py-3.5">
-                      <span className="bg-blue-50 text-blue-700 border border-blue-200/60 px-3 py-0.5 rounded-full text-xs font-bold">
-                        {srv.category}
-                      </span>
+                      {srv.category ? (
+                        <span className="bg-blue-50 text-blue-700 border border-blue-200/60 px-3 py-0.5 rounded-full text-xs font-bold">
+                          {srv.category}
+                        </span>
+                      ) : (
+                        <span className="bg-amber-50 text-amber-700 border border-amber-200/60 px-3 py-0.5 rounded-full text-xs font-bold">
+                          {t('serviceNoCategory')}
+                        </span>
+                      )}
                     </td>
                     <td className="px-5 py-3.5 font-black text-slate-900 dir-ltr text-right">
                       {formatCurrency(srv.defaultPrice, settings.currency, lang)}
                     </td>
                     <td className="px-5 py-3.5 font-bold text-slate-700">
-                      {srvEntries.length} {t('timesUnit')}
+                      {t('timesUnit', { count: srvEntries.length })}
                     </td>
                     <td className="px-5 py-3.5 font-black text-emerald-600 dir-ltr text-right">
                       {formatCurrency(srvRevenue, settings.currency, lang)}
@@ -314,8 +330,13 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
+                  required
+                  aria-label={t('thDepartmentCategory')}
                   className="w-full border border-slate-200 rounded-xl p-2.5 font-bold"
                 >
+                  <option value="" disabled>
+                    {t('serviceCategoryPlaceholder')}
+                  </option>
                   {categories.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -385,12 +406,17 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
               <div>
                 <label className="block font-bold text-slate-700 mb-1">{t('departmentLabel')}</label>
                 <select
-                  value={editingService.category}
+                  value={editingService.category || ''}
                   onChange={(e) =>
                     setEditingService({ ...editingService, category: e.target.value })
                   }
+                  required
                   className="w-full border border-slate-200 rounded-xl p-2.5 font-bold"
                 >
+                  {/* الخدمات القديمة المحفوظة بلا قسم تُجبَر على اختيار قسم عند التعديل */}
+                  <option value="" disabled>
+                    {t('serviceCategoryPlaceholder')}
+                  </option>
                   {categories.map((c) => (
                     <option key={c} value={c}>
                       {c}

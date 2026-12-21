@@ -2,6 +2,7 @@ const fs = require('fs');
 const Database = require('better-sqlite3');
 const path = require('path');
 const { app } = require('electron');
+const { ensureSyncSchema } = require('./tables');
 
 // تحديد مسار حفظ قاعدة البيانات في مجلد بيانات التطبيق المحتفظ به تلقائياً
 // ملاحظة: بعد إضافة productName أعلى package.json تغيّر اسم مجلد بيانات التطبيق
@@ -34,6 +35,10 @@ const db = new Database(dbPath);
 // تفعيل ميزة الأداء والسرعة العالية في SQLite
 db.pragma('journal_mode = WAL');
 
+// تهيئة الجداول فور فتح القاعدة حتى لا تعتمد أي وحدة على الترتيب الزمني
+// لاستدعاء initDatabase() (كان SyncEngine يستعلم عن جدول settings قبل إنشائه).
+initDatabase();
+
 // إنشاء الجداول التلقائية لتطبيق أوفيس كاش
 function initDatabase() {
   // 1. جدول الإعدادات
@@ -60,46 +65,6 @@ function initDatabase() {
       contract TEXT
     );
   `);
-
-  // ترقية قواعد البيانات القديمة: ضمان وجود كل الأعمدة المتوقعة في الجداول
-  // (قواعد البيانات من إصدارات قديمة قد تفتقد أعمدة مثل username/passwordPin/isActive
-  //  أو تستخدم اسم active بدلاً من isActive — ALTER TABLE لا يمكن تكراره لذا نتحقق أولاً)
-  function ensureColumns(tableName, columns) {
-    const existing = db.prepare(`PRAGMA table_info(${tableName})`).all().map((c) => c.name);
-    if (existing.includes('active') && !existing.includes('isActive')) {
-      db.exec(`ALTER TABLE ${tableName} RENAME COLUMN active TO isActive`);
-      existing[existing.indexOf('active')] = 'isActive';
-    }
-    for (const [col, def] of Object.entries(columns)) {
-      if (!existing.includes(col)) {
-        db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${col} ${def}`);
-      }
-    }
-  }
-
-  ensureColumns('employees', {
-    username: 'TEXT',
-    jobTitle: 'TEXT',
-    phone: 'TEXT',
-    passwordPin: 'TEXT',
-    isActive: 'INTEGER DEFAULT 1',
-    notes: 'TEXT',
-    contract: 'TEXT',
-  });
-  ensureColumns('services', {
-    isActive: 'INTEGER DEFAULT 1',
-    notes: 'TEXT',
-  });
-  ensureColumns('expenses', {
-    time: 'TEXT',
-    notes: 'TEXT',
-  });
-  ensureColumns('day_closings', {
-    employeeCommission: 'REAL',
-  });
-  ensureColumns('financial_entries', {
-    dayClosed: 'INTEGER DEFAULT 0',
-  });
 
   // 3. جدول الخدمات - مُحدّث ليتطابق مع types.ts
   db.exec(`
@@ -170,9 +135,15 @@ function initDatabase() {
   `);
 
   // ضمان عدم تكرار إغلاق اليوم الواحد أكثر من مرة (منع الإغلاق المزدوج)
+  // نحتفظ بأحدث إقفال لكل تاريخ بحسب وقت الإقفال (المعرّفات نصوص لا تعبّر عن الترتيب الزمني)
   db.exec(`
     DELETE FROM day_closings
-    WHERE id NOT IN (SELECT MAX(id) FROM day_closings GROUP BY date)
+    WHERE rowid NOT IN (
+      SELECT rowid FROM (
+        SELECT rowid, ROW_NUMBER() OVER (PARTITION BY date ORDER BY closingTimestamp DESC, rowid DESC) AS rn
+        FROM day_closings
+      ) WHERE rn = 1
+    )
   `);
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_day_closings_date ON day_closings(date)');
 
@@ -212,6 +183,62 @@ function initDatabase() {
     );
   `);
   db.exec('CREATE INDEX IF NOT EXISTS idx_settlements_employee ON settlements(employeeId)');
+
+  // ترقية قواعد البيانات القديمة: ضمان وجود كل الأعمدة المتوقعة في الجداول.
+  // يجب أن تُستدعى بعد إنشاء جميع الجداول حتى لا تفشل ALTER TABLE على جهاز جديد
+  // (قواعد البيانات من إصدارات قديمة قد تفتقد أعمدة مثل username/passwordPin/isActive
+  //  أو تستخدم اسم active بدلاً من isActive — ALTER TABLE لا يمكن تكراره لذا نتحقق أولاً)
+  function ensureColumns(tableName, columns) {
+    const existing = db.prepare(`PRAGMA table_info(${tableName})`).all().map((c) => c.name);
+    if (existing.includes('active') && !existing.includes('isActive')) {
+      db.exec(`ALTER TABLE ${tableName} RENAME COLUMN active TO isActive`);
+      existing[existing.indexOf('active')] = 'isActive';
+    }
+    for (const [col, def] of Object.entries(columns)) {
+      if (!existing.includes(col)) {
+        db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${col} ${def}`);
+      }
+    }
+  }
+
+  ensureColumns('employees', {
+    username: 'TEXT',
+    jobTitle: 'TEXT',
+    phone: 'TEXT',
+    passwordPin: 'TEXT',
+    isActive: 'INTEGER DEFAULT 1',
+    notes: 'TEXT',
+    contract: 'TEXT',
+    updatedAt: 'TEXT',
+  });
+  ensureColumns('services', {
+    isActive: 'INTEGER DEFAULT 1',
+    notes: 'TEXT',
+    updatedAt: 'TEXT',
+  });
+  ensureColumns('expenses', {
+    time: 'TEXT',
+    notes: 'TEXT',
+    // طريقة دفع المصروف: النقدي يُخصم من رصيد الدرج المتوقع عند الإقفال
+    paymentMethod: "TEXT DEFAULT 'cash'",
+    updatedAt: 'TEXT',
+  });
+  ensureColumns('day_closings', {
+    employeeCommission: 'REAL',
+    openingCash: 'REAL',
+    cashExpenses: 'REAL',
+    expectedCash: 'REAL',
+    updatedAt: 'TEXT',
+  });
+  ensureColumns('financial_entries', {
+    dayClosed: 'INTEGER DEFAULT 0',
+    updatedAt: 'TEXT',
+  });
+  ensureColumns('attendance', { updatedAt: 'TEXT' });
+  ensureColumns('settlements', { updatedAt: 'TEXT' });
+
+  // جدول علامات الحذف وتعبئة updatedAt للصفوف القديمة (أساس المزامنة الآمنة)
+  ensureSyncSchema(db);
 
   console.log('✅ تم تجهيز قاعدة بيانات SQLite المحليه بنجاح في المسار:', dbPath);
 }

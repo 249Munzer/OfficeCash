@@ -4,15 +4,37 @@ import {
   verifyCredential,
   isNewFormat,
   isUpgradable,
+  isHashedCredential,
   sha256Hex,
+  PBKDF2_ITERATIONS,
 } from './credentials';
 
 describe('credentials', () => {
-  it('hashCredential produces the new format sha256$salt$hash', async () => {
+  it('hashCredential produces the PBKDF2 format pbkdf2$iterations$salt$hash', async () => {
     const stored = await hashCredential('1234');
     expect(isNewFormat(stored)).toBe(true);
-    expect(stored.startsWith('sha256$')).toBe(true);
-    expect(stored.split('$')).toHaveLength(3);
+    expect(stored.startsWith(`pbkdf2$${PBKDF2_ITERATIONS}$`)).toBe(true);
+    expect(stored.split('$')).toHaveLength(4);
+  });
+
+  it('verifyCredential accepts a salted sha256$ value and flags upgradable', async () => {
+    const salt = 'abcdef0123456789';
+    const stored = `sha256$${salt}$${await sha256Hex(salt + '1234')}`;
+    expect(await verifyCredential(stored, '1234')).toEqual({ valid: true, upgradable: true });
+    expect((await verifyCredential(stored, '9999')).valid).toBe(false);
+  });
+
+  it('isHashedCredential distinguishes hashed values from plain PINs', async () => {
+    expect(isHashedCredential('1234')).toBe(false);
+    expect(isHashedCredential('')).toBe(false);
+    expect(isHashedCredential(await hashCredential('1234'))).toBe(true);
+    expect(isHashedCredential(await sha256Hex('x'))).toBe(true);
+    expect(isHashedCredential('sha256$aa$bb')).toBe(true);
+  });
+
+  it('verifyCredential rejects malformed pbkdf2 strings', async () => {
+    expect((await verifyCredential('pbkdf2$abc$zz$11', '1234')).valid).toBe(false);
+    expect((await verifyCredential('pbkdf2$1000', '1234')).valid).toBe(false);
   });
 
   it('hashCredential is salted (same input yields different hashes)', async () => {

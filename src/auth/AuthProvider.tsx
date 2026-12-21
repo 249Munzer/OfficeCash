@@ -5,6 +5,7 @@ import {
   saveAuthSession as saveAuthSessionElectron,
   saveSettings as saveSettingsElectron,
   clearAllData as clearAllDataElectron,
+  desktopAuth,
 } from '../lib/electron-storage';
 import { hashCredential, verifyCredential } from '../lib/auth/credentials';
 import { createSession } from '../lib/auth/session';
@@ -13,6 +14,8 @@ import { OfficeRegistrationInput, validateOfficeRegistration, isValidSetupPin } 
 import { hashAnswer, verifyAnswer } from '../lib/auth/securityQuestions';
 import { saveEmployee as saveEmployeeElectron } from '../lib/electron-storage';
 import { DEFAULT_CURRENCY } from '../lib/formatters';
+import { lockRemainingMs, recordFailure, recordSuccess } from '../lib/auth/loginThrottle';
+import { makeT } from '../lib/i18n';
 
 /**
  * نتيجة إنشاء مكتب جديد.
@@ -155,6 +158,39 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     }
   }, []);
 
+  // حماية من التخمين: قفل مؤقت متزايد بعد محاولات خاطئة متتالية (لكل حساب على حدة)
+  const notifyLocked = useCallback(
+    (ms: number, settings?: OfficeSettings) => {
+      if (ms > 0 && showInfo) {
+        showInfo(makeT(settings?.language)('loginLockedOut', { seconds: Math.ceil(ms / 1000) }), 4000);
+      }
+    },
+    [showInfo]
+  );
+
+  const throttled = useCallback(
+    async (key: string, settings: OfficeSettings | undefined, attempt: () => Promise<boolean>): Promise<boolean> => {
+      const remaining = lockRemainingMs(key);
+      if (remaining > 0) {
+        notifyLocked(remaining, settings);
+        return false;
+      }
+      const ok = await attempt();
+      if (ok) recordSuccess(key);
+      else notifyLocked(recordFailure(key), settings);
+      return ok;
+    },
+    [notifyLocked]
+  );
+
+  // تطبيق جلسة أنشأتها العملية الرئيسية على حالة الواجهة
+  const applySession = useCallback((next: AuthSession) => {
+    setSession(next);
+    setRole(next.role);
+    // لا نُبقي موظفاً مختاراً من جلسة سابقة على بوابة الموظف بعد دخول المدير
+    setActiveEmployeeId(next.role === 'employee' ? next.employeeId || '' : '');
+  }, []);
+
   const loginAsEmployee = useCallback(
     async (
       employeeId: string,
@@ -165,8 +201,26 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       const targetEmp = employees.find((emp) => emp.id === employeeId);
       if (!targetEmp) return false;
 
-      const { valid, upgradable } = await verifyCredential(targetEmp.passwordPin, pin);
-      if (!valid) return false;
+      // تطبيق سطح المكتب: التحقق وإنشاء الجلسة في العملية الرئيسية
+      const desktop = desktopAuth();
+      if (desktop) {
+        const result = await desktop.authLoginEmployee(targetEmp.id, pin);
+        if (!result.ok || !result.session) {
+          notifyLocked(result.lockedMs, settings);
+          return false;
+        }
+        applySession(result.session);
+        if (showSuccess) showSuccess(`مرحباً بك، ${targetEmp.name}!`);
+        return true;
+      }
+
+      let upgradable = false;
+      const ok = await throttled(`emp:${targetEmp.id}`, settings, async () => {
+        const result = await verifyCredential(targetEmp.passwordPin, pin);
+        upgradable = result.upgradable;
+        return result.valid;
+      });
+      if (!ok) return false;
 
       if (upgradable) {
         // ترقية صامتة: حفظ الموظف الفردي فقط (وليس القائمة كاملة) بصيغة hash الفردي
@@ -187,16 +241,33 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       if (showSuccess) showSuccess(`مرحباً بك، ${targetEmp.name}!`);
       return true;
     },
-    [showSuccess]
+    [showSuccess, throttled, notifyLocked, applySession]
   );
 
   const loginAsAdmin = useCallback(
     async (adminPin: string, settings?: OfficeSettings): Promise<boolean> => {
+      const desktop = desktopAuth();
+      if (desktop) {
+        const result = await desktop.authLoginAdmin(adminPin);
+        if (!result.ok || !result.session) {
+          notifyLocked(result.lockedMs, settings);
+          return false;
+        }
+        applySession(result.session);
+        if (showSuccess) showSuccess('مرحباً بك في لوحة الإدارة!');
+        return true;
+      }
+
       const storedPin = settings?.adminPasswordPin;
       if (!storedPin) return false;
 
-      const { valid, upgradable } = await verifyCredential(storedPin, adminPin);
-      if (!valid) return false;
+      let upgradable = false;
+      const ok = await throttled('admin', settings, async () => {
+        const result = await verifyCredential(storedPin, adminPin);
+        upgradable = result.upgradable;
+        return result.valid;
+      });
+      if (!ok) return false;
 
       if (upgradable && settings) {
         // ترقية صامتة: حفظ رمز المدير المشفر بصيغة hash الفردي فوراً
@@ -216,7 +287,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       if (showSuccess) showSuccess('مرحباً بك في لوحة الإدارة!');
       return true;
     },
-    [showSuccess]
+    [showSuccess, throttled, notifyLocked, applySession]
   );
 
   // التحقق من الرمز السري لموظف دون إنشاء جلسة (يُستخدم عند تبديل الحساب من بوابة الموظف)
@@ -224,10 +295,15 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     async (employeeId: string, pin: string, employees: Employee[]): Promise<boolean> => {
       const targetEmp = employees.find((emp) => emp.id === employeeId);
       if (!targetEmp) return false;
-      const { valid } = await verifyCredential(targetEmp.passwordPin, pin);
-      return valid;
+      const desktop = desktopAuth();
+      if (desktop) {
+        const result = await desktop.authVerifyEmployeePin(targetEmp.id, pin);
+        if (!result.ok) notifyLocked(result.lockedMs);
+        return result.ok;
+      }
+      return throttled(`emp:${targetEmp.id}`, undefined, async () => (await verifyCredential(targetEmp.passwordPin, pin)).valid);
     },
-    []
+    [throttled, notifyLocked]
   );
 
   // استرداد كلمة مرور المدير عبر أسئلة الأمان المحفوظة في الإعدادات:
@@ -237,6 +313,12 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       answers: Array<{ questionId: string; answer: string }>,
       settings?: OfficeSettings
     ): Promise<{ valid: boolean; error?: ResetPinErrorCode }> => {
+      const desktop = desktopAuth();
+      if (desktop) {
+        const result = await desktop.authVerifySecurityAnswers(answers);
+        if (!result.valid) notifyLocked(result.lockedMs, settings);
+        return { valid: result.valid, error: result.error };
+      }
       const saved = settings?.securityQuestions;
       if (!saved || saved.length === 0) {
         return { valid: false, error: 'unavailable' };
@@ -256,7 +338,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       }
       return { valid: true };
     },
-    []
+    [notifyLocked]
   );
 
   // إعادة تعيين كلمة مرور المدير: يعيد التحقق من الإجابات مرة أخرى (لا يثق في الواجهة)
@@ -269,6 +351,21 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     ): Promise<ResetPinResult> => {
       if (!isValidSetupPin(newPin)) {
         return { ok: false, error: 'invalid-pin' };
+      }
+      const desktop = desktopAuth();
+      if (desktop) {
+        try {
+          const result = await desktop.authResetAdminPin(answers, newPin);
+          if (!result.ok) {
+            notifyLocked(result.lockedMs ?? 0, settings);
+            return { ok: false, error: result.error || 'answers' };
+          }
+          if (showInfo) showInfo('تم تعيين كلمة مرور مدير جديدة بنجاح');
+          return { ok: true, settings: result.settings };
+        } catch (error) {
+          console.error('Failed to reset admin PIN:', error);
+          return { ok: false, error: 'storage' };
+        }
       }
       const check = await verifySecurityAnswers(answers, settings);
       if (!check.valid) {
@@ -285,11 +382,13 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
         return { ok: false, error: 'storage' };
       }
     },
-    [verifySecurityAnswers, showInfo]
+    [verifySecurityAnswers, showInfo, notifyLocked]
   );
 
   const logout = useCallback(async () => {
-    await saveAuthSessionElectron(null);
+    const desktop = desktopAuth();
+    if (desktop) await desktop.authLogout();
+    else await saveAuthSessionElectron(null);
     setSession(null);
     setRole(null);
     setActiveEmployeeId('');
@@ -302,8 +401,10 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       }
 
       try {
-        // مسح أي بيانات لمكتب سابق لضمان بداية نظيفة، وبعد نجاح التحقق فقط
-        await clearAllDataElectron();
+        const desktop = desktopAuth();
+        // في المتصفح: مسح أي بيانات لمكتب سابق لضمان بداية نظيفة، وبعد نجاح التحقق فقط.
+        // في سطح المكتب: المسح والإنشاء والجلسة عملية واحدة في العملية الرئيسية (بعد فحص الصلاحية).
+        if (!desktop) await clearAllDataElectron();
 
         const adminHash = await hashCredential(data.adminPin);
         const securityQuestions = await Promise.all(
@@ -328,6 +429,14 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           soundEffects: true,
           securityQuestions,
         };
+
+        if (desktop) {
+          const result = await desktop.authCreateOffice(newSettings);
+          if (!result.ok || !result.session) return { ok: false, error: result.error || 'storage' };
+          applySession(result.session);
+          if (showSuccess) showSuccess(`تم إنشاء مكتب "${newSettings.officeName}" بنجاح!`, 6000);
+          return { ok: true, officeName: newSettings.officeName };
+        }
 
         const nextSession = createSession({ role: 'admin', officeName: newSettings.officeName });
         await saveAuthSessionElectron(nextSession);

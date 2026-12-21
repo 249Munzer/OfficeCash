@@ -21,7 +21,7 @@ import {
   AttendanceRecord,
   Settlement,
 } from '../types';
-import { hashPin, isPlainPin } from './crypto';
+import { hashCredential, isHashedCredential } from './auth/credentials';
 import { DEFAULT_CURRENCY } from './formatters';
 
 export interface SyncStatus {
@@ -32,6 +32,34 @@ export interface SyncStatus {
   serverListening: boolean;
   serverPort: number;
   serverError: string | null;
+  lastError?: string | null;
+}
+
+/** أنواع السجلات التي تدعم الحفظ والحذف الفردي */
+export type RecordKind =
+  | 'entries'
+  | 'expenses'
+  | 'employees'
+  | 'services'
+  | 'dayClosings'
+  | 'attendance'
+  | 'settlements';
+
+const LOCAL_KEYS: Record<RecordKind, string> = {
+  entries: 'officecash_entries',
+  expenses: 'officecash_expenses',
+  employees: 'officecash_employees',
+  services: 'officecash_services',
+  dayClosings: 'officecash_day_closings',
+  attendance: 'officecash_attendance',
+  settlements: 'officecash_settlements',
+};
+
+/** رسالة خطأ الكتابة على يوم مُقفل كما ترسلها العملية الرئيسية */
+export function parseDayClosedError(err: unknown): string | null {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  const m = msg.match(/DAY_CLOSED:(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
 }
 
 // تعريف نوع لـ electronAPI
@@ -64,8 +92,25 @@ declare global {
       replaceSettlements: (settlements: Settlement[]) => Promise<boolean>;
       getSettings: () => Promise<Partial<OfficeSettings>>;
       saveSettings: (settings: Partial<OfficeSettings>) => Promise<boolean>;
+      authLoginAdmin: (pin: string) => Promise<DesktopLoginResult>;
+      authLoginEmployee: (employeeId: string, pin: string) => Promise<DesktopLoginResult>;
+      authVerifyEmployeePin: (employeeId: string, pin: string) => Promise<{ ok: boolean; lockedMs: number }>;
+      authVerifySecurityAnswers: (
+        answers: Array<{ questionId: string; answer: string }>
+      ) => Promise<{ valid: boolean; error?: 'answers' | 'unavailable'; lockedMs: number }>;
+      authResetAdminPin: (
+        answers: Array<{ questionId: string; answer: string }>,
+        newPin: string
+      ) => Promise<{ ok: boolean; error?: 'answers' | 'invalid-pin' | 'unavailable'; lockedMs?: number; settings?: OfficeSettings }>;
+      authCreateOffice: (settings: OfficeSettings) => Promise<{ ok: boolean; error?: string; session?: AuthSession }>;
+      authLogout: () => Promise<boolean>;
       loadAuthSession: () => Promise<AuthSession | null>;
       saveAuthSession: (session: AuthSession | null) => Promise<boolean>;
+      upsertRecord: (kind: RecordKind, row: unknown) => Promise<boolean>;
+      deleteRecord: (kind: RecordKind, id: string) => Promise<boolean>;
+      importBackup: (data: unknown) => Promise<boolean>;
+      backupNow: () => Promise<string>;
+      openBackupsFolder: () => Promise<boolean>;
       resetToDemoData: () => Promise<boolean>;
       clearData: () => Promise<boolean>;
       deleteOffice: () => Promise<boolean>;
@@ -82,6 +127,27 @@ declare global {
 const isElectron = (): boolean => {
   return typeof window !== 'undefined' && !!window.electronAPI;
 };
+
+export interface DesktopLoginResult {
+  ok: boolean;
+  /** مدة القفل المتبقية بعد محاولات خاطئة متتالية (0 = غير مقفل) */
+  lockedMs: number;
+  session?: AuthSession;
+}
+
+/**
+ * واجهة المصادقة في العملية الرئيسية (Electron فقط). في المتصفح تعيد null
+ * ويبقى التحقق داخل الواجهة كما كان.
+ */
+export function desktopAuth() {
+  return isElectron() && typeof window.electronAPI!.authLoginAdmin === 'function' ? window.electronAPI! : null;
+}
+
+/** رسالة رفض الصلاحية كما ترسلها العملية الرئيسية */
+export function isForbiddenError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err ?? '');
+  return msg.includes('FORBIDDEN:');
+}
 
 // ==================== SETTINGS ====================
 
@@ -106,10 +172,10 @@ export async function loadSettings(): Promise<OfficeSettings> {
 export async function saveSettings(settings: OfficeSettings): Promise<void> {
   // تشفير PIN الإدارة إذا كان نصياً واضحاً
   let securedSettings = settings;
-  if (settings.adminPasswordPin && isPlainPin(settings.adminPasswordPin)) {
+  if (settings.adminPasswordPin && !isHashedCredential(settings.adminPasswordPin)) {
     securedSettings = {
       ...settings,
-      adminPasswordPin: await hashPin(settings.adminPasswordPin),
+      adminPasswordPin: await hashCredential(settings.adminPasswordPin),
     };
   }
 
@@ -139,6 +205,14 @@ function getDefaultSettings(): OfficeSettings {
 
 // ==================== EMPLOYEES ====================
 
+/** تجزئة الرمز السري إن كان نصاً واضحاً (لا يُخزَّن رمز موظف كنص أبداً) */
+async function securePin(employee: Employee): Promise<Employee> {
+  if (employee.passwordPin && !isHashedCredential(employee.passwordPin)) {
+    return { ...employee, passwordPin: await hashCredential(employee.passwordPin) };
+  }
+  return employee;
+}
+
 export async function loadEmployees(): Promise<Employee[]> {
   if (isElectron()) {
     return await window.electronAPI!.getEmployees();
@@ -160,10 +234,7 @@ export async function saveEmployees(employees: Employee[]): Promise<void> {
   // تشفير PINs النصية الواضحة قبل الحفظ
   const securedEmployees = await Promise.all(
     employees.map(async (emp) => {
-      if (isPlainPin(emp.passwordPin)) {
-        return { ...emp, passwordPin: await hashPin(emp.passwordPin) };
-      }
-      return emp;
+      return securePin(emp);
     })
   );
 
@@ -191,9 +262,7 @@ export async function deleteEmployee(id: string): Promise<void> {
  * لتجنّب استبدال قائمة الموظفين كاملة مع كل دخول.
  */
 export async function saveEmployee(employee: Employee): Promise<void> {
-  const secured = isPlainPin(employee.passwordPin)
-    ? { ...employee, passwordPin: await hashPin(employee.passwordPin) }
-    : employee;
+  const secured = await securePin(employee);
 
   if (isElectron()) {
     await window.electronAPI!.saveEmployee(secured);
@@ -382,6 +451,53 @@ export async function saveSettlements(settlements: Settlement[]): Promise<void> 
   }
 }
 
+// ==================== RECORD-LEVEL OPERATIONS ====================
+
+/**
+ * حفظ سجل واحد (إضافة أو تعديل) دون إعادة كتابة الجدول كاملاً.
+ * هذا يمنع حذف سجلات وصلت للتو من جهاز آخر ولم تُحمَّل بعد في الواجهة.
+ */
+export async function upsertRecord<T extends { id: string }>(kind: RecordKind, row: T): Promise<void> {
+  const secured = kind === 'employees' ? await securePin(row as unknown as Employee) : row;
+  if (isElectron()) {
+    await window.electronAPI!.upsertRecord(kind, secured);
+    return;
+  }
+  const list = readLocalList<T>(kind);
+  const index = list.findIndex((r) => r.id === row.id);
+  const next = index >= 0 ? list.map((r) => (r.id === row.id ? (secured as T) : r)) : [secured as T, ...list];
+  localStorage.setItem(LOCAL_KEYS[kind], JSON.stringify(next));
+}
+
+/** حذف سجل واحد (تُسجَّل علامة حذف في Electron لتنتشر عبر المزامنة). */
+export async function deleteRecord(kind: RecordKind, id: string): Promise<void> {
+  if (isElectron()) {
+    await window.electronAPI!.deleteRecord(kind, id);
+    return;
+  }
+  const list = readLocalList<{ id: string }>(kind).filter((r) => r.id !== id);
+  localStorage.setItem(LOCAL_KEYS[kind], JSON.stringify(list));
+}
+
+function readLocalList<T>(kind: RecordKind): T[] {
+  try {
+    const parsed = JSON.parse(localStorage.getItem(LOCAL_KEYS[kind]) || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+/** نسخة احتياطية فورية من ملف القاعدة (Electron فقط). يعيد مسار الملف. */
+export async function backupNow(): Promise<string | null> {
+  if (!isElectron()) return null;
+  return window.electronAPI!.backupNow();
+}
+
+export async function openBackupsFolder(): Promise<void> {
+  if (isElectron()) await window.electronAPI!.openBackupsFolder();
+}
+
 // ==================== AUTH SESSION ====================
 
 export async function loadAuthSession(): Promise<AuthSession | null> {
@@ -414,7 +530,11 @@ export async function saveAuthSession(session: AuthSession | null): Promise<void
 // ==================== RESET & BACKUP ====================
 
 export async function resetToDemoData(): Promise<void> {
-  // مسح جميع البيانات - التطبيق يبدأ فارغاً
+  // مسح جميع البيانات - التطبيق يبدأ فارغاً (في Electron: عملية واحدة مع نسخة احتياطية مسبقة)
+  if (isElectron()) {
+    await window.electronAPI!.resetToDemoData();
+    return;
+  }
   await saveSettings(getDefaultSettings());
   await saveEmployees([]);
   await saveServices([]);
@@ -484,6 +604,17 @@ export async function exportBackupJSON(): Promise<string> {
 export async function importBackupJSON(jsonString: string): Promise<boolean> {
   try {
     const data = JSON.parse(jsonString);
+    if (isElectron()) {
+      // استيراد ذرّي في العملية الرئيسية (مع نسخة احتياطية قبل الاستبدال)
+      const settings = data.settings
+        ? { ...data.settings, adminPasswordPin: data.settings.adminPasswordPin && !isHashedCredential(data.settings.adminPasswordPin)
+            ? await hashCredential(data.settings.adminPasswordPin)
+            : data.settings.adminPasswordPin }
+        : undefined;
+      const employees = Array.isArray(data.employees) ? await Promise.all(data.employees.map(securePin)) : undefined;
+      await window.electronAPI!.importBackup({ ...data, settings, employees });
+      return true;
+    }
     if (data.settings) await saveSettings(data.settings);
     if (Array.isArray(data.employees)) await saveEmployees(data.employees);
     if (Array.isArray(data.services)) await saveServices(data.services);

@@ -22,7 +22,7 @@ import {
 } from './types';
 import { getTodayDateString } from './lib/formatters';
 import { makeT } from './lib/i18n';
-import { clearAllData, deleteOffice, saveAuthSession } from './lib/electron-storage';
+import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError } from './lib/electron-storage';
 import type { OfficeRegistrationInput } from './lib/auth/registration';
 import { validateSession } from './lib/auth/session';
 import { AuthProvider, useAuthContext } from './auth/AuthProvider';
@@ -51,7 +51,7 @@ const PrintableReport = lazy(() => import('./components/PrintableReport').then((
 const AuthModal = lazy(() => import('./components/AuthModal').then((m) => ({ default: m.AuthModal })));
 
 // Custom Hooks
-import { useAppState } from './hooks/useAppState';
+import { useAppState, SAVE_ERROR_EVENT, type SaveErrorDetail } from './hooks/useAppState';
 import { useP2PSync } from './hooks/useP2PSync';
 import { useNavigation } from './hooks/useNavigation';
 import { useEntries } from './hooks/useEntries';
@@ -233,6 +233,22 @@ function AppContent() {
   );
 
   const t = makeT(settings?.language);
+
+  // عرض رسالة واضحة عند رفض حفظ تغيير (مثل محاولة تعديل يوم مُقفل)؛ الحالة تُستعاد من القاعدة تلقائياً
+  const { showError } = useToast();
+  const language = settings?.language;
+  useEffect(() => {
+    const tr = makeT(language);
+    const onSaveError = (event: Event) => {
+      const detail = (event as CustomEvent<SaveErrorDetail>).detail;
+      if (detail?.closedDate) showError(tr('saveErrorDayClosed', { date: detail.closedDate }));
+      else if (isForbiddenError(detail?.error)) showError(tr('saveErrorForbidden'));
+      else showError(tr('saveErrorGeneric'));
+    };
+    window.addEventListener(SAVE_ERROR_EVENT, onSaveError);
+    return () => window.removeEventListener(SAVE_ERROR_EVENT, onSaveError);
+  }, [showError, language]);
+
   // لا تراجع صامت لأول موظف عند غياب اختيار صريح — إن لم يُختر موظف تُعرض
   // حالة «الرجاء اختيار موظف» بدلاً من إظهار بيانات موظف آخر فوق الشاشة.
   const activeEmployee = employees.find((emp: Employee) => emp.id === activeEmployeeId) || null;
@@ -261,13 +277,14 @@ function AppContent() {
   const handleResetAdminPin = useCallback(
     async (answers: Array<{ questionId: string; answer: string }>, newPin: string) => {
       const result = await resetAdminPin(answers, newPin, settings || undefined);
-      // مزامنة رمز المدير الجديد مع حالة التطبيق في الذاكرة حتى يعمل فوراً عند الدخول
-      if (result.ok && result.settings) {
-        await updateSettings(result.settings);
+      // الرمز الجديد حُفظ بالفعل في التخزين (عبر العملية الرئيسية في سطح المكتب)؛
+      // نعيد تحميل الحالة منه بدل حفظ ثانٍ من الواجهة، فلا جلسة بعد ليُسمح لها بحفظ الإعدادات.
+      if (result.ok) {
+        await reloadAll();
       }
       return result;
     },
-    [resetAdminPin, settings, updateSettings]
+    [resetAdminPin, settings, reloadAll]
   );
 
   // التحقق من الرمز السري لموظف (يُستخدم قبل تبديل الحساب من بوابة الموظف)
@@ -307,7 +324,10 @@ function AppContent() {
       try {
         const result = await window.electronAPI.syncJoin(code);
         if (result.join && !result.join.ok) {
-          return { ok: false, error: t('lpErrLanJoinFailed') };
+          return {
+            ok: false,
+            error: result.join.error === 'forbidden' ? t('lpErrLanJoinForbidden') : t('lpErrLanJoinFailed'),
+          };
         }
       } catch (err) {
         console.error('Failed to start LAN join:', err);
@@ -334,6 +354,11 @@ function AppContent() {
 
   const today = getTodayDateString();
   const isTodayClosed = dayClosings.some((closing: DayClosing) => closing.date === today);
+  // الأيام المُقفلة (عند تفعيل القفل التلقائي): معاملاتها ومصروفاتها للعرض فقط
+  const lockedDates = useMemo(
+    () => new Set<string>(settings?.autoLockClosedDays === false ? [] : dayClosings.map((c: DayClosing) => c.date)),
+    [dayClosings, settings?.autoLockClosedDays]
+  );
 
   // Today stats for Header & Sidebar
   const todayEntries = useMemo(() => entries.filter((entry: FinancialEntry) => entry.date === today), [entries, today]);
@@ -480,6 +505,7 @@ function AppContent() {
               onOpenFastEntry={() => setIsFastEntryOpen(true)}
               onUpdateEntry={handleUpdateEntry}
               onDeleteEntry={handleDeleteEntry}
+              lockedDates={lockedDates}
               onPrintReport={() =>
                 setPrintableData({
                   title: t('printTransactionsReportTitle'),
@@ -496,6 +522,7 @@ function AppContent() {
               settings={settings}
               onAddExpense={handleAddExpense}
               onDeleteExpense={handleDeleteExpense}
+              lockedDates={lockedDates}
             />
           )}
 

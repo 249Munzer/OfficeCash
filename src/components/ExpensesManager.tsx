@@ -12,8 +12,9 @@ import React, { useState } from 'react';
 import {
   Wallet,
   Download,
+  Lock,
 } from 'lucide-react';
-import { Expense, OfficeSettings } from '../types';
+import { Expense, OfficeSettings, PaymentMethod } from '../types';
 import {
   formatCurrency,
   getTodayDateString,
@@ -30,6 +31,8 @@ interface ExpensesManagerProps {
   settings: OfficeSettings;
   onAddExpense: (expense: Omit<Expense, 'id' | 'createdAt'>) => void;
   onDeleteExpense: (id: string) => void;
+  /** تواريخ الأيام المُقفلة: لا إضافة ولا حذف لمصروفاتها */
+  lockedDates?: Set<string>;
 }
 
 export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
@@ -37,7 +40,10 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
   settings,
   onAddExpense,
   onDeleteExpense,
+  lockedDates,
 }) => {
+  const isLocked = (d: string) => !!lockedDates && lockedDates.has(d);
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cash');
   const [deletingExpense, setDeletingExpense] = useState<{ id: string; statement: string } | null>(null);
   const [statement, setStatement] = useState<string>('');
   const [amount, setAmount] = useState<string>('');
@@ -72,6 +78,10 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
       showError(validationMessage(amountResult.code, t) || t('expenseValidation'));
       return;
     }
+    if (isLocked(date)) {
+      showError(t('expenseDateClosed', { date }));
+      return;
+    }
 
     onAddExpense({
       date,
@@ -79,6 +89,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
       category,
       statement: trimmedStatement,
       amount: numAmount,
+      paymentMethod,
       notes: notes.trim() || undefined,
     });
 
@@ -141,7 +152,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
           {t('newExpenseTitle')}
         </h3>
 
-        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <form onSubmit={handleSubmit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div>
             <label className="block text-xs font-bold text-slate-700 mb-1">{t('expenseDateLabel')}</label>
             <input
@@ -165,6 +176,19 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
                   {cat}
                 </option>
               ))}
+            </select>
+          </div>
+
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">{t('expensePaymentMethodLabel')}</label>
+            <select
+              value={paymentMethod}
+              onChange={(e) => setPaymentMethod(e.target.value as PaymentMethod)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            >
+              <option value="cash">{t('paymentCash')}</option>
+              <option value="card">{t('paymentCard')}</option>
+              <option value="transfer">{t('paymentTransfer')}</option>
             </select>
           </div>
 
@@ -244,12 +268,19 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
                       {formatCurrency(exp.amount, settings.currency, lang)}
                     </td>
                     <td className="px-5 py-3.5 text-center">
-                      <button
-                        onClick={() => setDeletingExpense({ id: exp.id, statement: exp.statement })}
-                        className="text-rose-500 hover:text-rose-700 text-xs font-bold px-2 py-1 rounded hover:bg-rose-50 cursor-pointer transition-colors"
-                      >
-                        {t('delete')}
-                      </button>
+                      {isLocked(exp.date) ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-bold text-slate-400" title={t('closedDayCannotEdit')}>
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>{t('closedDayLocked')}</span>
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => setDeletingExpense({ id: exp.id, statement: exp.statement })}
+                          className="text-rose-500 hover:text-rose-700 text-xs font-bold px-2 py-1 rounded hover:bg-rose-50 cursor-pointer transition-colors"
+                        >
+                          {t('delete')}
+                        </button>
+                      )}
                     </td>
                   </tr>
                 ))}

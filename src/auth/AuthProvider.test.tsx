@@ -11,6 +11,8 @@ vi.mock('../lib/electron-storage', () => ({
   saveSettings: vi.fn().mockResolvedValue(undefined),
   clearAllData: vi.fn().mockResolvedValue(undefined),
   saveEmployee: vi.fn().mockResolvedValue(undefined),
+  // مسار المتصفح: لا توجد واجهة مصادقة لسطح المكتب في الاختبارات
+  desktopAuth: vi.fn().mockReturnValue(null),
 }));
 
 type ResetPinResultShape = {

@@ -69,6 +69,9 @@ export interface Expense {
   category: string;
   statement: string;
   amount: number;
+  /** طريقة الدفع (السجلات القديمة بلا قيمة تُعامل كنقد) */
+  paymentMethod?: PaymentMethod;
+  recipient?: string;
   notes?: string;
   createdAt: string;
 }
@@ -85,6 +88,12 @@ export interface DayClosing {
   employeeCommission?: number;
   netIncome: number;
   entriesCount: number;
+  /** الرصيد الافتتاحي للدرج (الفكّة) */
+  openingCash?: number;
+  /** المصروفات المدفوعة نقداً من الدرج في ذلك اليوم */
+  cashExpenses?: number;
+  /** النقد المتوقع = الافتتاحي + الإيرادات النقدية − المصروفات النقدية */
+  expectedCash?: number;
   physicalCashDrawer?: number;
   cashDifference?: number;
   closedBy: string;

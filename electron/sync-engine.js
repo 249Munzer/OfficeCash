@@ -1,27 +1,31 @@
 /**
- * Sync Engine - محرك مزامنة الشبكة المحلية (P2P LAN)
+ * Sync Engine - محرك مزامنة الشبكة المحلية (P2P LAN) — البروتوكول v3
  *
- * استخراج منطق المزامنة من main.js إلى وحدة مستقلة مع تحسينات:
- *  1) آلة حالات للانضمام (idle → joining → joined) مع مهلة 15 ثانية.
- *  2) machineId دائم يُحفظ في جدول الإعدادات (بدلاً من عشوائي غير محفوظ).
- *  3) إصدار بروتوكول (v) في كل الرسائل لرفض أي إصدار مستقبلي غير متوافق.
- *  4) Ping/Pong دوري لإبقاء الاتصالات حيّة واكتشاف الأقران المنقطعين.
- *  5) حد أقصى لحجم اللقطة (5MB) لمنع كوارث الذاكرة من لقطات ضخمة.
- *  6) دمج اللقطات بحسب updatedAt: المسح الكامل حصري لمرحلة الانضمام الأولى،
- *     بينما تُدمج لقطات الحالة المستقرة (لا حذف للبيانات التي لا يملكها المصدر).
+ * الأمان:
+ *  1) رمز المزامنة لا يُرسل أبداً عبر الشبكة. يُشتق منه مفتاح AES-256 عبر scrypt.
+ *  2) رسائل الاكتشاف (UDP) تحمل "معرّف غرفة" = HMAC(المفتاح) فقط، ولا يمكن عكسه لمعرفة الرمز.
+ *  3) كل رسائل WebSocket مشفّرة وموثّقة بـ AES-256-GCM. من لا يملك الرمز لا يستطيع
+ *     قراءة البيانات ولا حقن لقطات مزيفة؛ أي رسالة تفشل في فك التشفير تُغلق الاتصال.
+ *
+ * البيانات:
+ *  4) الانضمام: نسخة احتياطية ثم تبنّي بيانات المكتب المضيف بالكامل.
+ *  5) الحالة المستقرة: دمج لكل صف بحسب updatedAt، وعلامات الحذف تنتشر (لا عودة للمحذوف).
+ *  6) أي لقطة مرفوضة (حجم/تلف) تظهر في الحالة كـ lastError بدل الفشل الصامت.
  */
 
 const WebSocket = require('ws');
 const dgram = require('dgram');
 const os = require('os');
+const crypto = require('crypto');
 
-const PROTOCOL_VERSION = 2;
+const PROTOCOL_VERSION = 3;
 const SYNC_UDP_PORT = parseInt(process.env.OFFICECASH_SYNC_UDP_PORT || '8477', 10);
 const SYNC_TCP_PORT = parseInt(process.env.OFFICECASH_SYNC_TCP_PORT || '8478', 10);
 const JOIN_TIMEOUT_MS = 15000;
 const PING_INTERVAL_MS = 15000;
 const PEER_STALE_MS = 45000;
-const SNAPSHOT_MAX_BYTES = 5 * 1024 * 1024;
+const MESSAGE_MAX_BYTES = 64 * 1024 * 1024;
+const KDF_SALT = 'officecash-sync-v3';
 
 const EMPTY_STATE = {
   connected: false,
@@ -30,25 +34,69 @@ const EMPTY_STATE = {
   serverListening: false,
   serverPort: SYNC_TCP_PORT,
   serverError: null,
+  lastError: null,
 };
+
+// ==================== التشفير ====================
+
+function deriveKey(code) {
+  return crypto.scryptSync(code, KDF_SALT, 32);
+}
+
+function roomIdFor(key) {
+  return crypto.createHmac('sha256', key).update('officecash-discovery').digest('hex').slice(0, 32);
+}
+
+function seal(key, obj) {
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const ct = Buffer.concat([cipher.update(JSON.stringify(obj), 'utf8'), cipher.final()]);
+  return JSON.stringify({
+    v: PROTOCOL_VERSION,
+    iv: iv.toString('base64'),
+    tag: cipher.getAuthTag().toString('base64'),
+    ct: ct.toString('base64'),
+  });
+}
+
+/** @returns {object|null} الرسالة بعد فك التشفير، أو null إذا كانت تالفة أو بمفتاح مختلف */
+function open(key, raw) {
+  try {
+    const frame = JSON.parse(raw);
+    if (!frame || frame.v !== PROTOCOL_VERSION || !frame.iv || !frame.tag || !frame.ct) return null;
+    const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(frame.iv, 'base64'));
+    decipher.setAuthTag(Buffer.from(frame.tag, 'base64'));
+    const pt = Buffer.concat([decipher.update(Buffer.from(frame.ct, 'base64')), decipher.final()]);
+    const msg = JSON.parse(pt.toString('utf8'));
+    return msg && typeof msg === 'object' ? msg : null;
+  } catch {
+    return null;
+  }
+}
 
 class SyncEngine {
   /**
    * @param {Object} deps
    * @param {import('better-sqlite3').Database} deps.db
-   * @param {Function} deps.getSettings - قراءة الإعدادات من جدول الإعدادات
-   * @param {Function} deps.takeSnapshot - التقاط لقطة كاملة للقاعدة
-   * @param {Function} deps.applySettings - كتابة الإعدادات
-   * @param {Function} deps.notifyWindowsOfDataChange - إشعار نافذة الواجهة بتغيير البيانات
+   * @param {() => object} deps.takeSnapshot
+   * @param {(snap: object) => number} deps.mergeSnapshot - دمج وإرجاع عدد التغييرات
+   * @param {(snap: object) => void} deps.adoptSnapshot - تبنّي كامل عند الانضمام
+   * @param {() => Promise<unknown>} deps.beforeAdopt - نسخة احتياطية قبل التبنّي
+   * @param {() => void} deps.notifyWindowsOfDataChange
+   * @param {{ info: Function, warn: Function, error: Function }} deps.logger
    */
-  constructor({ db, getSettings, takeSnapshot, applySettings, notifyWindowsOfDataChange }) {
+  constructor({ db, takeSnapshot, mergeSnapshot, adoptSnapshot, beforeAdopt, notifyWindowsOfDataChange, logger }) {
     this.db = db;
-    this.getSettings = getSettings;
     this.takeSnapshot = takeSnapshot;
-    this.applySettings = applySettings;
+    this.mergeSnapshot = mergeSnapshot;
+    this.adoptSnapshot = adoptSnapshot;
+    this.beforeAdopt = beforeAdopt || (async () => {});
     this.notifyWindowsOfDataChange = notifyWindowsOfDataChange;
+    this.logger = logger || { info() {}, warn() {}, error() {} };
 
     this.syncCode = '';
+    this.key = null;
+    this.roomId = '';
     // آلة حالات الانضمام: 'idle' | 'joining' | 'joined'
     this.joinState = 'idle';
     this.joinTimer = null;
@@ -58,12 +106,11 @@ class SyncEngine {
     this.udpSocket = null;
     this.discoveryTimer = null;
     this.pingTimer = null;
-    this.syncPeers = new Map(); // peerId -> ws (اتصالات بعد المصافحة)
+    this.syncPeers = new Map(); // peerId -> ws (بعد المصافحة)
     this.outgoingSockets = new Map(); // peerId -> ws (اتصالات صادرة قبل المصافحة)
-    this.seenSyncIds = new Set(); // منع إعادة بث نفس اللقطة (حماية من الحلقات)
+    this.seenSyncIds = new Set();
 
     this.machineId = this.loadOrCreateMachineId();
-
     this.syncStatus = { ...EMPTY_STATE };
 
     /** @type {(status: object) => void} */
@@ -73,25 +120,13 @@ class SyncEngine {
   // ==================== الحالة العامة ====================
 
   getState() {
-    return {
-      code: this.syncCode,
-      connected: this.syncStatus.connected,
-      peerCount: this.syncStatus.peerCount,
-      peers: this.syncStatus.peers,
-      serverListening: this.syncStatus.serverListening,
-      serverPort: this.syncStatus.serverPort,
-      serverError: this.syncStatus.serverError,
-    };
+    return { code: this.syncCode, ...this.syncStatus, peers: [...this.syncStatus.peers] };
   }
-
-  // ==================== machineId دائم ====================
 
   loadOrCreateMachineId() {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get('machineId');
-    if (row && typeof row.value === 'string' && row.value.trim()) {
-      return row.value.trim();
-    }
-    const id = `${os.hostname()}-${Math.random().toString(36).slice(2, 10)}`;
+    if (row && typeof row.value === 'string' && row.value.trim()) return row.value.trim();
+    const id = `${os.hostname()}-${crypto.randomBytes(5).toString('hex')}`;
     this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('machineId', id);
     return id;
   }
@@ -100,52 +135,38 @@ class SyncEngine {
     return this.machineId;
   }
 
-  // ==================== الإشعارات ====================
-
   setSyncStatus(partial) {
     Object.assign(this.syncStatus, partial);
     this.syncStatus.peers = this.buildPeersList();
     this.syncStatus.peerCount = this.syncStatus.peers.length;
     this.syncStatus.connected = this.syncStatus.peers.length > 0;
-    if (this.onStatusChange) this.onStatusChange({ ...this.syncStatus });
+    if (this.onStatusChange) this.onStatusChange(this.getState());
+  }
+
+  reportError(code, err) {
+    this.logger.warn(`sync: ${code}`, err);
+    this.setSyncStatus({ lastError: code });
   }
 
   buildPeersList() {
     const list = [];
-    const seen = new Set();
     for (const [pid, ws] of this.syncPeers) {
-      if (!seen.has(pid) && ws.peerCode === this.syncCode) {
-        seen.add(pid);
-        list.push({ id: pid, name: ws.peerName || pid });
-      }
-    }
-    for (const [pid, ws] of this.outgoingSockets) {
-      if (!seen.has(pid) && ws.peerCode === this.syncCode) {
-        seen.add(pid);
-        list.push({ id: pid, name: ws.peerName || pid });
-      }
+      if (ws.authenticated) list.push({ id: pid, name: ws.peerName || pid });
     }
     return list;
   }
 
   getConnectedWs() {
-    const out = [];
-    const seen = new Set();
-    for (const [, ws] of this.syncPeers) {
-      seen.add(ws);
-      out.push(ws);
-    }
-    for (const [, ws] of this.outgoingSockets) if (!seen.has(ws)) out.push(ws);
-    return out;
+    const out = new Set();
+    for (const [, ws] of this.syncPeers) if (ws.authenticated) out.add(ws);
+    return [...out];
   }
 
   // ==================== آلة حالات الانضمام ====================
 
   /**
-   * بدء الانضمام لشبكة مكتب قائمة.
-   * الجهاز يتبنّى بيانات المكتب المضيف (مسح كامل) ولا يدفع بياناته القديمة.
-   * @param {string} code
-   * @returns {Promise<{ ok: boolean; error?: string }>} نتيجة الانضمام بعد اكتماله أو مهلة 15 ثانية.
+   * بدء الانضمام لشبكة مكتب قائمة: نسخة احتياطية، ثم انتظار لقطة المضيف (15 ثانية كحد أقصى).
+   * @returns {Promise<{ ok: boolean; error?: string }>}
    */
   async beginJoin(code) {
     const next = String(code || '').toUpperCase();
@@ -154,13 +175,14 @@ class SyncEngine {
       this.joinTimer = null;
     }
     if (this.joinResolve) {
-      // إنهاء أي انضمام معلق سابقاً بعدم النجاح
       this.joinResolve({ ok: false, error: 'cancelled' });
       this.joinResolve = null;
     }
 
-    this.setCode(next);
+    await this.beforeAdopt();
+
     this.joinState = 'joining';
+    this.setCode(next, { force: true });
 
     const result = await new Promise((resolve) => {
       this.joinResolve = resolve;
@@ -181,7 +203,6 @@ class SyncEngine {
     return result;
   }
 
-  // اكتمل تبنّي اللقطة أثناء الانضمام
   completeJoin(success) {
     if (this.joinState !== 'joining') return;
     this.joinState = 'joined';
@@ -195,10 +216,10 @@ class SyncEngine {
     }
   }
 
-  // ==================== الرسائل ====================
+  // ==================== الإرسال ====================
 
   newMsgId() {
-    return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    return `${Date.now().toString(36)}-${crypto.randomBytes(6).toString('hex')}`;
   }
 
   markSeen(id) {
@@ -210,135 +231,49 @@ class SyncEngine {
     }
   }
 
-  broadcastToPeers(payload, exceptWs) {
-    const raw = JSON.stringify(payload);
-    for (const ws of this.getConnectedWs()) {
-      if (ws === exceptWs) continue;
-      if (ws.readyState === WebSocket.OPEN) ws.send(raw);
+  send(ws, msg) {
+    if (!this.key || ws.readyState !== WebSocket.OPEN) return;
+    const frame = seal(this.key, msg);
+    if (frame.length > MESSAGE_MAX_BYTES) {
+      this.reportError('snapshot-too-large');
+      return;
     }
+    ws.send(frame);
+  }
+
+  broadcastToPeers(msg, exceptWs) {
+    for (const ws of this.getConnectedWs()) {
+      if (ws !== exceptWs) this.send(ws, msg);
+    }
+  }
+
+  snapshotMessage() {
+    return { type: 'snapshot', id: this.newMsgId(), peerId: this.getMachineId(), data: this.takeSnapshot() };
   }
 
   broadcastLocalChange() {
-    if (!this.syncCode || this.getConnectedWs().length === 0) return;
-    this.broadcastToPeers({
-      type: 'snapshot',
-      v: PROTOCOL_VERSION,
-      id: this.newMsgId(),
-      peerId: this.getMachineId(),
-      code: this.syncCode,
-      data: this.takeSnapshot(),
-    });
+    // الجهاز المنضم لا يدفع بياناته القديمة قبل اكتمال التبنّي
+    if (!this.key || this.joinState === 'joining' || this.getConnectedWs().length === 0) return;
+    const msg = this.snapshotMessage();
+    this.markSeen(msg.id);
+    this.broadcastToPeers(msg);
   }
 
-  shouldPushSnapshot() {
-    // الجهة المضيفة غير المنضمّة للتو فقط هي التي تدفع لقطة الحالة
-    return this.joinState !== 'joining' && !!this.syncCode;
-  }
+  // ==================== تطبيق اللقطات ====================
 
-  // ==================== دمج اللقطات ====================
-
-  /**
-   * تطبيق لقطة واردة:
-   *  - أثناء الانضمام: مسح كامل وتبنّي بيانات المكتب المضيف (يكفل انتشار الحذف).
-   *  - في الحالة المستقرة: دمج بحسب updatedAt إن وُجد (لا حذف).
-   */
   applySnapshot(snap) {
     if (!snap || typeof snap !== 'object') return;
-    const full = this.joinState === 'joining';
-    const run = this.db.transaction(() => {
-      if (snap.settings) this.applySettings(snap.settings);
-      if (full) {
-        this.db.prepare('DELETE FROM financial_entries').run();
-        this.db.prepare('DELETE FROM expenses').run();
-        this.db.prepare('DELETE FROM employees').run();
-        this.db.prepare('DELETE FROM services').run();
-        this.db.prepare('DELETE FROM day_closings').run();
-        this.db.prepare('DELETE FROM attendance').run();
-        this.db.prepare('DELETE FROM settlements').run();
+    try {
+      if (this.joinState === 'joining') {
+        this.adoptSnapshot(snap);
+        this.notifyWindowsOfDataChange();
+      } else if (this.mergeSnapshot(snap) > 0) {
+        this.notifyWindowsOfDataChange();
       }
-      const tables = [
-        { name: 'financial_entries', rows: snap.entries, fields: ['id', 'date', 'time', 'employeeId', 'employeeName', 'serviceId', 'serviceName', 'amount', 'paymentMethod', 'statement', 'notes', 'createdAt'] },
-        { name: 'expenses', rows: snap.expenses, fields: ['id', 'date', 'time', 'category', 'amount', 'statement', 'recipient', 'notes', 'createdAt'] },
-        { name: 'employees', rows: snap.employees, fields: ['id', 'name', 'username', 'jobTitle', 'phone', 'passwordPin', 'color', 'isActive', 'notes', 'createdAt', 'contract'] },
-        { name: 'services', rows: snap.services, fields: ['id', 'name', 'category', 'defaultPrice', 'isActive', 'notes', 'createdAt'] },
-        { name: 'day_closings', rows: snap.dayClosings, fields: ['id', 'date', 'closingTimestamp', 'totalRevenue', 'totalCash', 'totalCard', 'totalTransfer', 'totalExpenses', 'netIncome', 'entriesCount', 'physicalCashDrawer', 'cashDifference', 'closedBy', 'notes'] },
-        { name: 'attendance', rows: snap.attendance, fields: ['id', 'employeeId', 'date', 'clockIn', 'breaks', 'status', 'clockOut', 'createdAt'] },
-        { name: 'settlements', rows: snap.settlements, fields: ['id', 'employeeId', 'employeeName', 'type', 'periodStart', 'periodEnd', 'grossRevenue', 'amount', 'commissionRate', 'status', 'voucherNo', 'createdAt', 'adminConfirmedAt', 'employeeConfirmedAt', 'createdBy'] },
-      ];
-      for (const table of tables) {
-        if (!Array.isArray(table.rows)) continue;
-        const cols = table.fields.join(', ');
-        const placeholders = table.fields.map((f) => `@${f}`).join(', ');
-        const stmt = this.db.prepare(`INSERT OR REPLACE INTO ${table.name} (${cols}) VALUES (${placeholders})`);
-        for (const row of table.rows) {
-          if (table.name === 'employees' || table.name === 'services') {
-            stmt.run(this.normalizeRow(table.name, row));
-            continue;
-          }
-          if (table.name === 'attendance') {
-            stmt.run(this.normalizeAttendance(row));
-            continue;
-          }
-          stmt.run(this.pickFields(row, table.fields));
-        }
-        if (!full) this.pruneDeletedInPlace(table.name);
-      }
-    });
-    run();
-    this.notifyWindowsOfDataChange();
-  }
-
-  normalizeRow(table, row) {
-    if (table === 'employees') {
-      const e = this.pickFields(row, ['id', 'name', 'username', 'jobTitle', 'phone', 'passwordPin', 'color', 'isActive', 'notes', 'createdAt', 'contract']);
-      return {
-        id: e.id,
-        name: e.name,
-        username: e.username ?? null,
-        jobTitle: e.jobTitle ?? '',
-        phone: e.phone ?? '',
-        passwordPin: e.passwordPin ?? null,
-        color: e.color ?? '#2563eb',
-        isActive: e.isActive ? 1 : 0,
-        notes: e.notes ?? null,
-        createdAt: e.createdAt ?? null,
-        contract: e.contract ?? null,
-      };
+      if (this.syncStatus.lastError) this.setSyncStatus({ lastError: null });
+    } catch (err) {
+      this.reportError('snapshot-apply-failed', err);
     }
-    if (table === 'services') {
-      const s = this.pickFields(row, ['id', 'name', 'category', 'defaultPrice', 'isActive', 'notes', 'createdAt']);
-      return {
-        id: s.id,
-        name: s.name,
-        category: s.category ?? '',
-        defaultPrice: typeof s.defaultPrice === 'number' ? s.defaultPrice : parseFloat(s.defaultPrice) || 0,
-        isActive: s.isActive ? 1 : 0,
-        notes: s.notes ?? null,
-        createdAt: s.createdAt ?? null,
-      };
-    }
-    return row;
-  }
-
-  normalizeAttendance(row) {
-    const out = this.pickFields(row, ['id', 'employeeId', 'date', 'clockIn', 'breaks', 'status', 'clockOut', 'createdAt']);
-    if (out.breaks && typeof out.breaks !== 'string') out.breaks = JSON.stringify(out.breaks);
-    return out;
-  }
-
-  pickFields(row, fields) {
-    const out = {};
-    for (const f of fields) out[f] = row[f];
-    return out;
-  }
-
-  /**
-   * في وضع الدمج، نحذف فقط السجلات المعلَّمة بحذف (tombs) إن كانت اللقطة تحملها.
-   * تُستخدم علامة `_deleted` الاختيارية لنشر الحذف عبر الشبكة دون مسح كامل.
-   */
-  pruneDeletedInPlace(tableName) {
-    // لا يوجد تمثيل للـ tombs في الإصدار الحالي؛ تُترك البيانات كما هي
-    return;
   }
 
   // ==================== اتصالات الأقران ====================
@@ -350,82 +285,70 @@ class SyncEngine {
     this.setSyncStatus({});
   }
 
+  registerPeer(ws, msg) {
+    const peerId = String(msg.peerId || '');
+    if (!peerId || peerId === this.getMachineId()) return false;
+    ws.peerId = peerId;
+    ws.peerName = String(msg.name || peerId);
+    ws.authenticated = true;
+    if (ws._outgoingKey) {
+      this.outgoingSockets.delete(ws._outgoingKey);
+      ws._outgoingKey = null;
+    }
+    const previous = this.syncPeers.get(peerId);
+    if (previous && previous !== ws) {
+      try {
+        previous.close();
+      } catch {}
+    }
+    this.syncPeers.set(peerId, ws);
+    this.setSyncStatus({});
+    return true;
+  }
+
   handleIncomingMessage(ws, raw) {
     if (Buffer.isBuffer(raw)) raw = raw.toString();
-    if (raw.length > SNAPSHOT_MAX_BYTES) return; // حماية: لقطة ضخمة غير مقبولة
-    let msg;
-    try {
-      msg = JSON.parse(raw);
-    } catch {
+    if (!this.key) return;
+    if (raw.length > MESSAGE_MAX_BYTES) {
+      this.reportError('snapshot-too-large');
       return;
     }
-    if (!msg || typeof msg !== 'object') return;
-    // فحص إصدار البروتوكول: رفض أي إصدار مستقبلي غير متوافق
-    if (typeof msg.v === 'number' && msg.v > PROTOCOL_VERSION) return;
-
-    // تحديث آخر نشاط للأقران (يُستخدم في ping/pong)
+    const msg = open(this.key, raw);
+    if (!msg) {
+      // رمز مختلف أو رسالة مزوّرة/تالفة: لا نتعامل مع هذا الطرف
+      try {
+        ws.close();
+      } catch {}
+      return;
+    }
     ws.lastSeen = Date.now();
 
-    if (msg.type === 'ping') {
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'pong', peerId: this.getMachineId(), code: this.syncCode }));
-      }
-      return;
-    }
-
-    if (msg.type === 'pong') {
-      return;
-    }
-
-    if (msg.type === 'hello') {
-      const peerId = String(msg.peerId || '');
-      if (peerId === this.getMachineId()) return;
-      ws.peerId = peerId;
-      ws.peerName = String(msg.name || peerId);
-      ws.peerCode = String(msg.code || '').toUpperCase();
-      if (ws._outgoingKey) {
-        this.outgoingSockets.delete(ws._outgoingKey);
-        ws._outgoingKey = null;
-      }
-      this.syncPeers.set(peerId, ws);
-      this.setSyncStatus({});
-      if (ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ type: 'hello-ack', v: PROTOCOL_VERSION, peerId: this.getMachineId(), name: os.hostname(), code: this.syncCode }));
-      }
-      // المضيف فقط يدفع لقطة الحالة للجهاز المنضم
-      if (this.shouldPushSnapshot() && ws.peerCode === this.syncCode) {
-        ws.send(JSON.stringify({ type: 'snapshot', v: PROTOCOL_VERSION, id: this.newMsgId(), peerId: this.getMachineId(), code: this.syncCode, data: this.takeSnapshot() }));
-      }
-      return;
-    }
-
-    if (msg.type === 'hello-ack') {
-      const peerId = String(msg.peerId || '');
-      if (peerId === this.getMachineId()) return;
-      ws.peerId = peerId;
-      ws.peerName = String(msg.name || peerId);
-      ws.peerCode = String(msg.code || '').toUpperCase();
-      if (ws._outgoingKey) {
-        this.outgoingSockets.delete(ws._outgoingKey);
-        ws._outgoingKey = null;
-      }
-      this.syncPeers.set(peerId, ws);
-      this.setSyncStatus({});
-      if (this.shouldPushSnapshot() && ws.peerCode === this.syncCode) {
-        ws.send(JSON.stringify({ type: 'snapshot', v: PROTOCOL_VERSION, id: this.newMsgId(), peerId: this.getMachineId(), code: this.syncCode, data: this.takeSnapshot() }));
-      }
-      return;
-    }
-
-    if (msg.type === 'snapshot') {
-      if (!this.syncCode || String(msg.code || '').toUpperCase() !== this.syncCode) return;
-      if (this.seenSyncIds.has(msg.id)) return;
-      this.markSeen(msg.id);
-      this.applySnapshot(msg.data);
-      this.completeJoin(true); // اكتمل تبنّي بيانات المكتب: عودة للمزامنة ثنائية الاتجاه
-      // إعادة البث لبقية الأقران لتنتشر اللقطة عبر شبكة العنكبوت
-      this.broadcastToPeers(msg, ws);
-      return;
+    switch (msg.type) {
+      case 'ping':
+        this.send(ws, { type: 'pong' });
+        return;
+      case 'pong':
+        return;
+      case 'hello':
+        if (!this.registerPeer(ws, msg)) return;
+        this.send(ws, { type: 'hello-ack', peerId: this.getMachineId(), name: os.hostname() });
+        if (this.joinState !== 'joining') this.send(ws, this.snapshotMessage());
+        return;
+      case 'hello-ack':
+        if (!this.registerPeer(ws, msg)) return;
+        if (this.joinState !== 'joining') this.send(ws, this.snapshotMessage());
+        return;
+      case 'snapshot':
+        if (!ws.authenticated) return;
+        if (!msg.id || this.seenSyncIds.has(msg.id)) return;
+        this.markSeen(msg.id);
+        this.applySnapshot(msg.data);
+        this.completeJoin(true);
+        // إعادة البث لبقية الأقران لتنتشر اللقطة
+        this.broadcastToPeers(msg, ws);
+        return;
+      default:
+        return;
     }
   }
 
@@ -437,19 +360,26 @@ class SyncEngine {
     this.startPingLoop();
   }
 
+  attachSocket(ws) {
+    ws.lastSeen = Date.now();
+    ws.on('message', (raw) => this.handleIncomingMessage(ws, raw));
+    ws.on('close', () => this.removePeer(ws));
+    ws.on('error', () => this.removePeer(ws));
+  }
+
   startSyncServer() {
     if (this.syncServer) return;
     try {
-      this.syncServer = new WebSocket.Server({ port: SYNC_TCP_PORT });
+      this.syncServer = new WebSocket.Server({ port: SYNC_TCP_PORT, maxPayload: MESSAGE_MAX_BYTES });
       this.syncServer.on('connection', (ws) => {
-        ws.lastSeen = Date.now();
-        ws.on('message', (raw) => this.handleIncomingMessage(ws, raw));
-        ws.on('close', () => this.removePeer(ws));
-        ws.on('error', () => this.removePeer(ws));
+        // بدون رمز مزامنة لا نقبل أي اتصال
+        if (!this.key) {
+          ws.close();
+          return;
+        }
+        this.attachSocket(ws);
       });
-      this.syncServer.on('listening', () => {
-        this.setSyncStatus({ serverListening: true, serverError: null });
-      });
+      this.syncServer.on('listening', () => this.setSyncStatus({ serverListening: true, serverError: null }));
       this.syncServer.on('error', (err) => {
         this.setSyncStatus({ serverListening: false, serverError: String((err && err.message) || err) });
       });
@@ -463,51 +393,48 @@ class SyncEngine {
     try {
       this.udpSocket = dgram.createSocket({ type: 'udp4', reuseAddr: true });
       this.udpSocket.on('message', (buf, rinfo) => {
+        if (!this.roomId || buf.length > 2048) return;
         let msg;
         try {
           msg = JSON.parse(buf.toString());
         } catch {
           return;
         }
-        if (!msg) return;
-        if (msg.type === 'officecash-hello' && msg.code && String(msg.code).toUpperCase() === this.syncCode) {
+        if (!msg || msg.v !== PROTOCOL_VERSION || msg.room !== this.roomId) return;
+        if (msg.type === 'officecash-hello') {
           const reply = Buffer.from(JSON.stringify({
             type: 'officecash-found',
+            v: PROTOCOL_VERSION,
+            room: this.roomId,
             peerId: this.getMachineId(),
             name: os.hostname(),
-            code: this.syncCode,
             tcpPort: SYNC_TCP_PORT,
-            v: PROTOCOL_VERSION,
           }));
           this.udpSocket.send(reply, rinfo.port, rinfo.address);
         } else if (msg.type === 'officecash-found') {
           this.connectToPeer(rinfo.address, String(msg.peerId || ''), String(msg.name || ''), Number(msg.tcpPort) || SYNC_TCP_PORT);
         }
       });
-      this.udpSocket.on('error', (err) => {
-        this.setSyncStatus({ serverError: String((err && err.message) || err) });
-      });
-      this.udpSocket.bind(SYNC_UDP_PORT, () => {
-        this.udpSocket.setBroadcast(true);
-      });
+      this.udpSocket.on('error', (err) => this.setSyncStatus({ serverError: String((err && err.message) || err) }));
+      this.udpSocket.bind(SYNC_UDP_PORT, () => this.udpSocket.setBroadcast(true));
     } catch (err) {
       this.setSyncStatus({ serverError: String((err && err.message) || err) });
     }
   }
 
   broadcastHello() {
-    if (!this.udpSocket || !this.syncCode) return;
+    if (!this.udpSocket || !this.roomId) return;
     const data = Buffer.from(JSON.stringify({
       type: 'officecash-hello',
+      v: PROTOCOL_VERSION,
+      room: this.roomId,
       peerId: this.getMachineId(),
       name: os.hostname(),
-      code: this.syncCode,
       tcpPort: SYNC_TCP_PORT,
-      v: PROTOCOL_VERSION,
     }));
     const ifaces = os.networkInterfaces();
     for (const name of Object.keys(ifaces)) {
-      for (const iface of ifaces[name]) {
+      for (const iface of ifaces[name] || []) {
         if (iface.family === 'IPv4' && !iface.internal) {
           const parts = iface.address.split('.');
           parts[3] = '255';
@@ -533,35 +460,24 @@ class SyncEngine {
 
   // قاعدة المصافحة: الجهة ذات المعرّف الأصغر تبادر بالاتصال لمنع الازدواجية
   connectToPeer(addr, peerId, peerName, tcpPort) {
-    if (!this.syncCode) return;
+    if (!this.key) return;
     if (!peerId || peerId === this.getMachineId()) return;
     if (this.syncPeers.has(peerId) || this.outgoingSockets.has(peerId)) return;
     if (this.getMachineId() >= peerId) return;
-    const port = tcpPort || SYNC_TCP_PORT;
     try {
-      const ws = new WebSocket(`ws://${addr}:${port}`);
+      const ws = new WebSocket(`ws://${addr}:${tcpPort || SYNC_TCP_PORT}`, { maxPayload: MESSAGE_MAX_BYTES });
       ws.peerName = peerName || peerId;
       ws._outgoingKey = peerId;
-      ws.lastSeen = Date.now();
       this.outgoingSockets.set(peerId, ws);
-      ws.on('open', () => {
-        ws.send(JSON.stringify({ type: 'hello', v: PROTOCOL_VERSION, peerId: this.getMachineId(), name: os.hostname(), code: this.syncCode }));
-      });
-      ws.on('message', (raw) => this.handleIncomingMessage(ws, raw));
-      ws.on('close', () => this.removePeer(ws));
-      ws.on('error', () => this.removePeer(ws));
-    } catch (err) {
-      if (this.outgoingSockets.get(peerId)) this.outgoingSockets.delete(peerId);
+      ws.on('open', () => this.send(ws, { type: 'hello', peerId: this.getMachineId(), name: os.hostname() }));
+      this.attachSocket(ws);
+    } catch {
+      this.outgoingSockets.delete(peerId);
     }
   }
 
   closeAllPeers() {
-    for (const [, ws] of this.syncPeers) {
-      try {
-        ws.close();
-      } catch {}
-    }
-    for (const [, ws] of this.outgoingSockets) {
+    for (const ws of [...this.syncPeers.values(), ...this.outgoingSockets.values()]) {
       try {
         ws.close();
       } catch {}
@@ -577,30 +493,31 @@ class SyncEngine {
     if (this.pingTimer) clearInterval(this.pingTimer);
     this.pingTimer = setInterval(() => {
       for (const ws of this.getConnectedWs()) {
-        if (ws.readyState === WebSocket.OPEN) {
-          // إسقاط الأقران غير المستجيبين
-          if (ws.lastSeen && Date.now() - ws.lastSeen > PEER_STALE_MS) {
-            try {
-              ws.terminate();
-            } catch {}
-            continue;
-          }
-          ws.send(JSON.stringify({ type: 'ping', peerId: this.getMachineId(), code: this.syncCode }));
+        if (ws.readyState !== WebSocket.OPEN) continue;
+        if (ws.lastSeen && Date.now() - ws.lastSeen > PEER_STALE_MS) {
+          try {
+            ws.terminate();
+          } catch {}
+          continue;
         }
+        this.send(ws, { type: 'ping' });
       }
     }, PING_INTERVAL_MS);
   }
 
   // ==================== تعيين الرمز ====================
 
-  setCode(code) {
+  setCode(code, { force = false } = {}) {
     const next = String(code || '').toUpperCase();
-    if (this.syncCode === next) return;
+    if (this.syncCode === next && !force) return;
     this.syncCode = next;
+    this.key = next ? deriveKey(next) : null;
+    this.roomId = this.key ? roomIdFor(this.key) : '';
     this.closeAllPeers();
-    if (this.syncCode) this.startDiscoveryLoop();
+    this.setSyncStatus({ lastError: null });
+    if (this.key) this.startDiscoveryLoop();
     else this.stopDiscoveryLoop();
   }
 }
 
-module.exports = { SyncEngine, PROTOCOL_VERSION, SYNC_TCP_PORT, SYNC_UDP_PORT };
+module.exports = { SyncEngine, PROTOCOL_VERSION, SYNC_TCP_PORT, SYNC_UDP_PORT, seal, open, deriveKey, roomIdFor };
