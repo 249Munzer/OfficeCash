@@ -12,6 +12,7 @@ import { KeyRound, Users } from 'lucide-react';
 import { Employee } from '../../types';
 import { TFunc } from './shared';
 import { LoginErrorBox } from './LoginErrorBox';
+import { shortName } from '../../lib/formatters';
 
 interface EmployeeLoginFormProps {
   employees: Employee[];
@@ -82,13 +83,13 @@ export const EmployeeLoginForm: React.FC<EmployeeLoginFormProps> = ({
                 }`}
               >
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-extrabold text-xs shrink-0 shadow-md"
+                  className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-extrabold text-xs shrink-0"
                   style={{ backgroundColor: emp.color }}
                 >
                   {emp.name.charAt(0)}
                 </div>
                 <div className="overflow-hidden">
-                  <h4 className="text-xs font-bold truncate text-slate-900 dark:text-white">{emp.name}</h4>
+                  <h4 className="text-xs font-bold truncate text-slate-900 dark:text-white" title={emp.name}>{shortName(emp.name)}</h4>
                   <span className="text-xs text-slate-500 dark:text-slate-400 block font-mono">
                     @{emp.username}
                   </span>
@@ -127,7 +128,7 @@ export const EmployeeLoginForm: React.FC<EmployeeLoginFormProps> = ({
       <button
         type="submit"
         disabled={submitting}
-        className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
       >
         <Users className="w-4 h-4" />
         <span>{t('portalLoginBtn')}</span>

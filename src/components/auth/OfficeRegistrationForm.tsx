@@ -22,6 +22,8 @@ import { TFunc } from './shared';
 import { LoginErrorBox } from './LoginErrorBox';
 import { LegalModal, LegalDocType } from '../LegalModal';
 
+import { FIELD_LIMITS } from '../../lib/validation';
+import { FieldCounter } from '../FieldCounter';
 interface OfficeRegistrationFormProps {
   onCreate: (data: OfficeRegistrationInput) => Promise<CreateOfficeResult> | CreateOfficeResult;
   t: TFunc;
@@ -178,9 +180,11 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
             required
             placeholder={t('officeNamePlaceholder')}
             value={officeName}
+            maxLength={FIELD_LIMITS.officeName}
             onChange={(e) => setOfficeName(e.target.value)}
             className={inputClass}
           />
+          <FieldCounter value={officeName} max={FIELD_LIMITS.officeName} />
           {fieldError(errors, 'officeName', 'officeName', t) && (
             <span className={hintClass}>{fieldError(errors, 'officeName', 'officeName', t)}</span>
           )}
@@ -193,6 +197,7 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
             dir="ltr"
             placeholder="1010XXXXXX"
             value={license}
+            maxLength={FIELD_LIMITS.license}
             onChange={(e) => setLicense(e.target.value)}
             className={`${inputClass} font-mono`}
           />
@@ -411,7 +416,7 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
       <button
         type="submit"
         disabled={submitting}
-        className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl shadow-lg shadow-blue-600/20 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
+        className="w-full py-3.5 bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-xs rounded-xl transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98 disabled:opacity-60 disabled:cursor-not-allowed"
       >
         <PlusCircle className="w-4 h-4" />
         <span>{t('createOfficeBtn')}</span>

@@ -33,6 +33,8 @@ import {
   getTodayDateString,
   getDateStringFrom,
   getPaymentMethodLabel,
+  shortName,
+  formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations } from '../lib/i18n';
 import { commissionTotalForEntries, computeNetIncome } from '../lib/settlement';
@@ -219,7 +221,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   return (
     <div className="space-y-6">
       {/* Header & Date Range Selection Bar */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-4">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
@@ -329,7 +331,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
       {/* Primary KPI Summary Cards for Selected Filter Range */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs">
+        <div className="bg-white rounded-2xl p-4 border border-slate-200/80">
           <span className="text-xs font-bold text-slate-500 block mb-1">{t('totalRevenue')}</span>
           <span className="text-xl font-black text-slate-900 dir-ltr block">
             {formatCurrency(totalRevenue, settings.currency, lang)}
@@ -337,7 +339,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           <span className="text-xs text-slate-400">{t('entriesCountLabel', { count: filteredEntries.length })}</span>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-emerald-200 shadow-xs">
+        <div className="bg-white rounded-2xl p-4 border border-emerald-200">
           <span className="text-xs font-bold text-emerald-800 block mb-1">{t('totalCashCollections')}</span>
           <span className="text-xl font-black text-emerald-900 dir-ltr block">
             {formatCurrency(totalCash, settings.currency, lang)}
@@ -347,7 +349,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           </span>
         </div>
 
-        <div className="bg-white rounded-2xl p-4 border border-rose-200 shadow-xs">
+        <div className="bg-white rounded-2xl p-4 border border-rose-200">
           <span className="text-xs font-bold text-rose-600 block mb-1">{t('totalExpenses')}</span>
           <span className="text-xl font-black text-rose-500 dir-ltr block">
             {formatCurrency(totalExpenses, settings.currency, lang)}
@@ -355,7 +357,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           <span className="text-xs text-rose-500">{t('expensesCountLabel', { count: filteredExpenses.length })}</span>
         </div>
 
-        <div className="bg-blue-50 rounded-2xl p-4 border border-blue-200 shadow-sm">
+        <div className="bg-blue-50 rounded-2xl p-4 border border-blue-200">
           <span className="text-xs font-bold text-blue-800 block mb-1">{t('netIncomeCard')}</span>
           <span className="text-xl font-black text-blue-700 dir-ltr block">
             {formatCurrency(netIncome, settings.currency, lang)}
@@ -370,7 +372,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       </div>
 
       {/* Tabs Switcher */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden">
+      <div className="bg-white rounded-2xl border border-slate-200/80 overflow-hidden">
         <div className="flex border-b border-slate-200 bg-slate-50 overflow-x-auto">
           <button
             onClick={() => setActiveTab('summary')}
@@ -443,11 +445,15 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {filteredEntries.map((e) => (
                       <tr key={e.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-2.5 font-medium">{e.date}</td>
-                        <td className="px-4 py-2.5 font-bold">{e.employeeName}</td>
-                        <td className="px-4 py-2.5">{e.serviceName}</td>
-                        <td className="px-4 py-2.5 text-slate-500">{e.statement || '—'}</td>
-                        <td className="px-4 py-2.5 font-black dir-ltr text-right">
+                        <td className="px-4 py-2.5 font-medium whitespace-nowrap">{formatShortDate(e.date, lang)}</td>
+                        <td className="px-4 py-2.5 font-bold max-w-[11rem]">
+                          <span className="block truncate" title={e.employeeName}>{shortName(e.employeeName)}</span>
+                        </td>
+                        <td className="px-4 py-2.5 max-w-[14rem]">
+                          <span className="block truncate" title={e.serviceName}>{e.serviceName}</span>
+                        </td>
+                        <td className="px-4 py-2.5 text-slate-500 max-w-[12rem] truncate" title={e.statement || undefined}>{e.statement || '—'}</td>
+                        <td className="px-4 py-2.5 font-black dir-ltr text-right whitespace-nowrap">
                           {formatCurrency(e.amount, settings.currency, lang)}
                         </td>
                         <td className="px-4 py-2.5 font-bold">{getPaymentMethodLabel(e.paymentMethod, lang)}</td>
@@ -486,7 +492,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                             className="w-3 h-3 rounded-full"
                             style={{ backgroundColor: emp.color }}
                           ></span>
-                          <span>{emp.name}</span>
+                          <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
                         </td>
                         <td className="px-4 py-3 font-semibold">{t('entriesCountUnit', { count: emp.entriesCount })}</td>
                         <td className="px-4 py-3 font-black text-slate-900 dir-ltr text-right">
@@ -532,7 +538,9 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                   <tbody className="divide-y divide-slate-100">
                     {serviceReport.map((srv) => (
                       <tr key={srv.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-bold">{srv.name}</td>
+                        <td className="px-4 py-3 font-bold max-w-[16rem]">
+                          <span className="block truncate" title={srv.name}>{srv.name}</span>
+                        </td>
                         <td className="px-4 py-3 text-slate-500">{srv.category || t('serviceNoCategory')}</td>
                         <td className="px-4 py-3 dir-ltr text-right">
                           {formatCurrency(srv.defaultPrice, settings.currency, lang)}

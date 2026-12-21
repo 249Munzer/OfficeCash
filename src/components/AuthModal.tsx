@@ -103,7 +103,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.2 }}
-            className="bg-white w-full max-w-lg rounded-3xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col"
+            className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col"
           >
             {/* Top Network & Office Header */}
             <div className="bg-slate-900 text-white p-6 relative">
@@ -129,7 +129,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               </div>
 
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 bg-blue-600 rounded-2xl flex items-center justify-center shadow-lg">
+                <div className="w-11 h-11 bg-blue-600 rounded-2xl flex items-center justify-center">
                   <Building2 className="w-6 h-6 text-white" />
                 </div>
                 <div>
@@ -144,7 +144,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onClick={() => setAuthType('employee')}
                   className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 ${
                     authType === 'employee'
-                      ? 'bg-blue-600 text-white shadow-md'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >
@@ -156,7 +156,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   onClick={() => setAuthType('admin')}
                   className={`py-2 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-2 ${
                     authType === 'admin'
-                      ? 'bg-blue-600 text-white shadow-md'
+                      ? 'bg-blue-600 text-white'
                       : 'text-slate-400 hover:text-white'
                   }`}
                 >

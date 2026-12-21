@@ -21,12 +21,13 @@ import {
   Wallet,
 } from 'lucide-react';
 import { Employee, FinancialEntry, OfficeSettings, CompensationMode, PayCycle, EmployeeContract } from '../types';
-import { formatCurrency, getTodayDateString } from '../lib/formatters';
+import { formatCurrency, getTodayDateString, shortName } from '../lib/formatters';
 import { makeT, validationMessage, TranslationKey } from '../lib/i18n';
-import { validateName, validateUsername, validatePin } from '../lib/validation';
+import { validateName, validateUsername, validatePin, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
+import { FieldCounter } from './FieldCounter';
 type TFn = (key: TranslationKey, vars?: Record<string, string | number>) => string;
 
 interface CompensationFieldsProps {
@@ -73,7 +74,7 @@ function CompensationFields({
               onClick={() => onMode(opt.value)}
               className={`px-2 py-2 rounded-lg text-[11px] font-bold border transition-all cursor-pointer ${
                 mode === opt.value
-                  ? 'bg-blue-600 text-white border-blue-600 shadow-sm'
+                  ? 'bg-blue-600 text-white border-blue-600'
                   : 'bg-white text-slate-600 border-slate-200 hover:bg-blue-50'
               }`}
             >
@@ -325,7 +326,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Users className="w-5 h-5 text-blue-600" />
@@ -338,7 +339,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-md shadow-blue-100 flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 cursor-pointer transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>{t('addEmployeeBtn')}</span>
@@ -365,9 +366,9 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
           return (
             <div
               key={emp.id}
-              className={`bg-white rounded-3xl p-5 border shadow-sm transition-all flex flex-col justify-between ${
+              className={`bg-white rounded-xl p-5 border transition-all flex flex-col justify-between ${
                 emp.isActive
-                  ? 'border-slate-100 hover:shadow-md'
+                  ? 'border-slate-100'
                   : 'border-slate-100 opacity-60 bg-slate-50/50'
               }`}
             >
@@ -378,7 +379,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                       className="w-4 h-4 rounded-full shadow-inner shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <h3 className="text-sm font-bold text-slate-900">{emp.name}</h3>
+                    <h3 className="text-sm font-bold text-slate-900 truncate" title={emp.name}>{shortName(emp.name)}</h3>
                   </div>
 
                   <span
@@ -499,15 +500,18 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                   required
                   placeholder={t('fullNamePlaceholder')}
                   value={name}
+                  maxLength={FIELD_LIMITS.name}
                   onChange={(e) => {
                     setName(e.target.value);
                     if (!username) {
+                      // اقتراح اسم مستخدم فقط إن كان بحروف لاتينية صالحة (الاسم العربي لا يصلح كاسم مستخدم)
                       const autoUser = e.target.value.trim().split(' ')[0].toLowerCase();
-                      setUsername(autoUser);
+                      if (/^[a-z0-9_]+$/.test(autoUser)) setUsername(autoUser);
                     }
                   }}
                   className="w-full border border-slate-200 rounded-xl p-2.5 font-bold"
                 />
+                <FieldCounter value={name} max={FIELD_LIMITS.name} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -518,9 +522,11 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                     required
                     placeholder={t('usernameNetworkLabel')}
                     value={username}
+                    maxLength={FIELD_LIMITS.username}
                     onChange={(e) => setUsername(e.target.value)}
                     className="w-full border border-slate-200 rounded-xl p-2.5 font-mono text-slate-900"
                   />
+                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{t('usernameRuleHint')}</p>
                 </div>
 
                 <div>
@@ -557,7 +563,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                       type="button"
                       onClick={() => setColor(c)}
                       className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
-                        color === c ? 'scale-110 border-slate-900 shadow-md' : 'border-transparent'
+                        color === c ? 'scale-110 border-slate-900' : 'border-transparent'
                       }`}
                       style={{ backgroundColor: c }}
                     ></button>
@@ -620,11 +626,13 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                   type="text"
                   required
                   value={editingEmployee.name}
+                  maxLength={FIELD_LIMITS.name}
                   onChange={(e) =>
                     setEditingEmployee({ ...editingEmployee, name: e.target.value })
                   }
                   className="w-full border border-slate-200 rounded-xl p-2.5 font-bold"
                 />
+                <FieldCounter value={editingEmployee.name} max={FIELD_LIMITS.name} />
               </div>
 
               <div className="grid grid-cols-2 gap-3">
@@ -634,11 +642,13 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                     type="text"
                     required
                     value={editingEmployee.username}
+                    maxLength={FIELD_LIMITS.username}
                     onChange={(e) =>
                       setEditingEmployee({ ...editingEmployee, username: e.target.value })
                     }
                     className="w-full border border-slate-200 rounded-xl p-2.5 font-mono text-slate-900"
                   />
+                  <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">{t('usernameRuleHint')}</p>
                 </div>
 
                 <div>
@@ -675,7 +685,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                       type="button"
                       onClick={() => setEditingEmployee({ ...editingEmployee, color: c })}
                       className={`w-7 h-7 rounded-full border-2 transition-transform cursor-pointer ${
-                        editingEmployee.color === c ? 'scale-110 border-slate-900 shadow-md' : 'border-transparent'
+                        editingEmployee.color === c ? 'scale-110 border-slate-900' : 'border-transparent'
                       }`}
                       style={{ backgroundColor: c }}
                     ></button>

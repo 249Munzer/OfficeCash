@@ -25,7 +25,7 @@ export const MyEntriesLog: React.FC<MyEntriesLogProps> = ({ t, entries, settings
   );
 
   return (
-    <div className="lg:col-span-5 bg-white rounded-3xl shadow-xs p-6 space-y-4">
+    <div className="lg:col-span-5 bg-white border border-slate-200 rounded-xl p-6 space-y-4">
       <div className="flex items-center justify-between pb-3 border-b border-slate-100">
         <div>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">{t('myEntriesTitle')}</h3>
@@ -61,9 +61,9 @@ export const MyEntriesLog: React.FC<MyEntriesLogProps> = ({ t, entries, settings
               key={entry.id}
               className="p-3.5 bg-blue-950/50 dark:bg-blue-950/70 hover:bg-blue-900/60 rounded-2xl border border-blue-900/60 flex items-center justify-between gap-3 transition-all"
             >
-              <div className="space-y-1">
-                <div className="flex items-center gap-2">
-                  <span className="font-bold text-xs text-white">{entry.serviceName}</span>
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="font-bold text-xs text-white truncate" title={entry.serviceName}>{entry.serviceName}</span>
                   <span className="text-xs bg-blue-900/80 border border-blue-700/60 text-blue-100 px-2 py-0.5 rounded-full font-medium">
                     {getPaymentMethodLabel(entry.paymentMethod, lang)}
                   </span>

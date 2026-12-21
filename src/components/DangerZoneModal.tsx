@@ -87,7 +87,7 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-rose-100 p-6 space-y-4 relative"
+            className="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-rose-100 p-6 space-y-4 relative"
           >
             <button
               onClick={onClose}
@@ -201,7 +201,7 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
               {step === 1 && (
                 <button
                   onClick={() => setStep(2)}
-                  className="flex-[2] bg-rose-600 hover:bg-rose-500 text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-md shadow-rose-100 flex items-center justify-center gap-1"
+                  className="flex-[2] bg-rose-600 hover:bg-rose-500 text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
                 >
                   {t('dangerContinueBtn')}
                   <ContinueIcon className="w-4 h-4" />
@@ -212,7 +212,7 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
                 <button
                   onClick={() => setStep(3)}
                   disabled={!nameMatches}
-                  className="flex-[2] bg-rose-600 hover:bg-rose-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-md shadow-rose-100 flex items-center justify-center gap-1"
+                  className="flex-[2] bg-rose-600 hover:bg-rose-500 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
                 >
                   {t('dangerContinueBtn')}
                   <ContinueIcon className="w-4 h-4" />
@@ -223,7 +223,7 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
                 <button
                   onClick={handleFinal}
                   disabled={confirming}
-                  className="flex-[2] bg-rose-600 hover:bg-rose-500 text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-md shadow-rose-100 flex items-center justify-center gap-1"
+                  className="flex-[2] bg-rose-600 hover:bg-rose-500 text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer flex items-center justify-center gap-1"
                 >
                   <Trash2 className="w-4 h-4" />
                   {isOffice ? t('dangerFinalDeleteBtn') : t('dangerFinalClearBtn')}

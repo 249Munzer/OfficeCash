@@ -6,6 +6,15 @@
  * لضمان رسائل موحّدة بالعربية والإنجليزية (نمط registration.ts).
  */
 
+/** حدود الحقول — مصدر واحد للتحقق ولخاصية maxLength في الحقول حتى يرى المستخدم الحد قبل الحفظ */
+export const FIELD_LIMITS = {
+  name: 50,
+  username: 20,
+  statement: 200,
+  officeName: 100,
+  license: 30,
+} as const;
+
 export type ValidationErrorCode =
   | 'required'
   | 'tooShort'
@@ -87,7 +96,7 @@ export function validateName(name: string): ValidationResult {
     return { isValid: false, code: 'tooShort' };
   }
 
-  if (name.length > 50) {
+  if (name.length > FIELD_LIMITS.name) {
     return { isValid: false, code: 'tooLong' };
   }
 
@@ -106,7 +115,7 @@ export function validateUsername(username: string): ValidationResult {
     return { isValid: false, code: 'tooShort' };
   }
 
-  if (username.length > 20) {
+  if (username.length > FIELD_LIMITS.username) {
     return { isValid: false, code: 'tooLong' };
   }
 
@@ -125,7 +134,7 @@ export function validateStatement(statement: string): ValidationResult {
     return { isValid: false, code: 'required' };
   }
 
-  if (statement.length > 200) {
+  if (statement.length > FIELD_LIMITS.statement) {
     return { isValid: false, code: 'tooLong' };
   }
 
@@ -187,7 +196,7 @@ export function validateOfficeName(name: string): ValidationResult {
     return { isValid: false, code: 'tooShort' };
   }
 
-  if (name.length > 100) {
+  if (name.length > FIELD_LIMITS.officeName) {
     return { isValid: false, code: 'tooLong' };
   }
 
@@ -206,7 +215,7 @@ export function validateLicenseNumber(license: string): ValidationResult {
     return { isValid: false, code: 'tooShort' };
   }
 
-  if (license.length > 30) {
+  if (license.length > FIELD_LIMITS.license) {
     return { isValid: false, code: 'tooLong' };
   }
 

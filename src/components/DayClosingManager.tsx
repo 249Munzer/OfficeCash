@@ -34,6 +34,7 @@ import {
   formatCurrency,
   formatDateArabic,
   getTodayDateString,
+  formatShortDate,
   getCurrentTimeString,
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
@@ -159,7 +160,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl p-6 border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Lock className="w-5 h-5 text-blue-600" />
@@ -174,7 +175,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
           {existingTodayClosing ? (
             <span className="bg-emerald-100 text-emerald-800 border border-emerald-300 text-xs px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>{t('closedTodayBadge', { date: today })}</span>
+              <span>{t('closedTodayBadge', { date: formatShortDate(today, lang) })}</span>
             </span>
           ) : (
             <span className="bg-amber-100 text-amber-800 border border-amber-300 text-xs px-3.5 py-1.5 rounded-xl font-bold flex items-center gap-1.5">
@@ -188,7 +189,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
       {/* Main Closure Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Step 1 & 2: Calculated Totals & Reconciliation Form (2 Cols) */}
-        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-6">
+        <div className="lg:col-span-2 bg-white rounded-2xl p-6 border border-slate-200/80 space-y-6">
           <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2">
             {t('calculatedSummaryTitle', { date: formatDateArabic(today, lang) })}
           </h3>
@@ -355,7 +356,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
           {!existingTodayClosing ? (
             <button
               onClick={() => setShowCloseConfirmModal(true)}
-              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3.5 rounded-xl text-xs shadow-lg shadow-blue-900/20 transition-all flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3.5 rounded-xl text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
             >
               <Lock className="w-4 h-4" />
               <span>{t('approveCloseToday')}</span>
@@ -377,7 +378,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
         </div>
 
         {/* Column 3: Closed Days History Panel */}
-        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-2">
             <h3 className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
               <History className="w-4 h-4 text-blue-600" />

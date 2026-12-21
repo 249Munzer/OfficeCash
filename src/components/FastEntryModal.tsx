@@ -26,13 +26,14 @@ import {
   Lock,
 } from 'lucide-react';
 import { Employee, Service, PaymentMethod, OfficeSettings } from '../types';
-import { formatCurrency } from '../lib/formatters';
+import { formatCurrency, shortName } from '../lib/formatters';
 import { makeT, validationMessage } from '../lib/i18n';
-import { validateAmount } from '../lib/validation';
+import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { playSuccessSound } from '../lib/audio';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './Toast';
 
+import { FieldCounter } from './FieldCounter';
 interface FastEntryModalProps {
   isOpen: boolean;
   onClose: () => void;
@@ -221,7 +222,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
               <span>{t('employeeDoingService')}</span>
               <span className="text-rose-500">*</span>
             </label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
               {activeEmployees.map((emp) => {
                 const isSelected = selectedEmployeeId === emp.id;
                 return (
@@ -239,7 +240,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <span className="truncate">{emp.name}</span>
+                    <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
                   </button>
                 );
               })}
@@ -261,7 +262,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
               <option value="">{t('feNoServiceOption')}</option>
               {activeServices.map((srv) => (
                 <option key={srv.id} value={srv.id}>
-                  {srv.name}{srv.category ? ` (${srv.category})` : ''} — {srv.defaultPrice} {settings.currency}
+                  {srv.name}{srv.category ? ` (${srv.category})` : ''} — {formatCurrency(srv.defaultPrice, settings.currency, settings.language)}
                 </option>
               ))}
             </select>
@@ -354,10 +355,12 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                 type="text"
                 required
                 value={statement}
+                maxLength={FIELD_LIMITS.statement}
                 onChange={(e) => setStatement(e.target.value)}
                 placeholder={t('feStatementPlaceholder')}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white"
               />
+              <FieldCounter value={statement} max={FIELD_LIMITS.statement} />
             </div>
           </div>
 
@@ -373,7 +376,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
 
             <button
               type="submit"
-              className="flex-1 bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-full text-xs font-bold shadow-md shadow-blue-100 transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
+              className="flex-1 bg-blue-600 hover:bg-blue-500 text-white px-6 py-3 rounded-full text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer active:scale-98"
             >
               <PlusCircle className="w-4 h-4" />
               <span>{t('saveFastEntryBtn')}</span>

@@ -41,6 +41,7 @@ import {
   formatTimeArabic,
   getPaymentMethodLabel,
   getTodayDateString,
+  shortName,
 } from '../lib/formatters';
 import {
   attendanceForDay,
@@ -61,12 +62,13 @@ import {
   employeeWallet,
 } from '../lib/settlement';
 import { makeT, validationMessage } from '../lib/i18n';
-import { validateAmount } from '../lib/validation';
+import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { useToast } from './Toast';
 import { ConfirmModal } from './ConfirmModal';
 import { EmployeeSwitcherModal } from './employee/EmployeeSwitcherModal';
 import { MyEntriesLog } from './employee/MyEntriesLog';
 
+import { FieldCounter } from './FieldCounter';
 interface EmployeePortalProps {
   activeEmployee: Employee | null;
   employees: Employee[];
@@ -305,20 +307,19 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
   return (
     <div className="space-y-6 max-w-6xl mx-auto">
       {/* Top Banner & Employee Switcher Bar */}
-      <div className="bg-gradient-to-r from-blue-700 to-blue-800 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute -left-10 -bottom-10 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+      <div className="bg-blue-800 rounded-xl p-6 text-white relative overflow-hidden">
 
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div
-              className="w-14 h-14 rounded-2xl flex items-center justify-center font-extrabold text-xl shadow-lg border-2 border-white/20 text-white"
+              className="w-14 h-14 rounded-xl flex items-center justify-center font-extrabold text-xl border-2 border-white/20 text-white shrink-0"
               style={{ backgroundColor: activeEmployee?.color || 'var(--oc-blue-600)' }}
             >
               {activeEmployee ? activeEmployee.name.charAt(0) : '?'}
             </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-black">
-                {activeEmployee ? t('welcomeBack', { name: activeEmployee.name }) : t('pleaseSelectEmployee')}
+            <div className="min-w-0">
+              <h1 className="text-xl md:text-2xl font-black truncate" title={activeEmployee?.name}>
+                {activeEmployee ? shortName(activeEmployee.name) : t('pleaseSelectEmployee')}
               </h1>
               <p className="text-xs text-blue-100/80 mt-1">
                 {t('portalSubtitle')}
@@ -330,7 +331,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
           <div className="flex items-center gap-2 shrink-0">
             <button
               onClick={() => setShowEmployeeSwitcherModal(true)}
-              className="bg-white/15 hover:bg-white/25 text-white border border-white/20 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer backdrop-blur-xs shadow-xs"
+              className="bg-white/15 hover:bg-white/25 text-white border border-white/20 px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer backdrop-blur-xs"
               title={t('switchAccount')}
             >
               <UserCheck className="w-4.5 h-4.5 text-blue-200" />
@@ -342,7 +343,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
 
       {/* Workday Bar: attendance + live wallet */}
       {showWorkdayBar && activeEmployee && (
-        <div className="bg-white rounded-3xl border border-slate-100 shadow-xs p-5">
+        <div className="bg-white rounded-xl border border-slate-100 p-5">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 mb-1">
@@ -448,7 +449,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
           {eligibleForCommission && (
             <div className="mt-4 pt-4 border-t border-dashed border-slate-200">
               <div className="bg-slate-50 rounded-2xl p-3 grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="bg-white border border-slate-100 shadow-xs rounded-xl p-3 flex items-center justify-between gap-2">
+                <div className="bg-white border border-slate-100 rounded-xl p-3 flex items-center justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
                     <span className="text-[11px] text-slate-400 font-medium block">{t('myTodayEarned')}</span>
                     <div className="text-lg font-extrabold text-blue-700 dir-ltr">{formatCurrency(todayEarned, settings.currency, lang)}</div>
@@ -457,7 +458,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                     <PiggyBank className="w-4.5 h-4.5" />
                   </div>
                 </div>
-                <div className="bg-white border border-slate-100 shadow-xs rounded-xl p-3 flex items-center justify-between gap-2">
+                <div className="bg-white border border-slate-100 rounded-xl p-3 flex items-center justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
                     <span className="text-[11px] text-slate-400 font-medium block">{t('walletPending')}</span>
                     <div className="text-lg font-extrabold text-amber-600 dir-ltr">{formatCurrency(wallet.pendingTotal, settings.currency, lang)}</div>
@@ -469,7 +470,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                     <Clock className="w-4.5 h-4.5" />
                   </div>
                 </div>
-                <div className="bg-white border border-slate-100 shadow-xs rounded-xl p-3 flex items-center justify-between gap-2">
+                <div className="bg-white border border-slate-100 rounded-xl p-3 flex items-center justify-between gap-2">
                   <div className="space-y-0.5 min-w-0">
                     <span className="text-[11px] text-slate-400 font-medium block">{t('walletConfirmedPaid')}</span>
                     <div className="text-lg font-extrabold text-emerald-600 dir-ltr">{formatCurrency(wallet.confirmedTotal + wallet.paidTotal, settings.currency, lang)}</div>
@@ -487,7 +488,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
 
       {/* Employee Personal Stats Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-100 flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-xs text-slate-400 font-medium">{t('mySalesToday')}</span>
             <div className="text-xl font-extrabold text-slate-900 dir-ltr text-right">
@@ -502,7 +503,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-100 flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-xs text-slate-400 font-medium">{t('cashWithMe')}</span>
             <div className="text-xl font-extrabold text-slate-900 dir-ltr text-right">
@@ -515,7 +516,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
           </div>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-slate-100 shadow-xs flex items-center justify-between">
+        <div className="bg-white p-5 rounded-2xl border border-slate-100 flex items-center justify-between">
           <div className="space-y-1">
             <span className="text-xs text-slate-400 font-medium">{t('cardTransfersCollected')}</span>
             <div className="text-xl font-extrabold text-slate-900 dir-ltr text-right">
@@ -532,7 +533,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
       {/* Main Grid: Form for Entry + My Personal Entries Log */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left/Main Column: Entry Form */}
-        <div className="lg:col-span-7 bg-white rounded-3xl shadow-xs p-6 space-y-5">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-xl p-6 space-y-5">
           <div className="flex items-center justify-between pb-3 border-b border-slate-100">
             <div className="flex items-center gap-2">
               <PlusCircle className="w-5 h-5 text-blue-600" />
@@ -557,7 +558,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                       onClick={() => handleSelectService(srv)}
                       className={`p-3 rounded-2xl text-right border transition-all cursor-pointer flex flex-col justify-between h-20 ${
                         isSelected
-                          ? 'bg-blue-600 border-blue-400 ring-2 ring-blue-500/40 text-white shadow-md'
+                          ? 'bg-blue-600 border-blue-400 ring-2 ring-blue-500/40 text-white'
                           : 'bg-white border-slate-100 hover:bg-slate-50 text-slate-900'
                       }`}
                     >
@@ -613,17 +614,19 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
               <input
                 type="text"
                 value={statement}
+                maxLength={FIELD_LIMITS.statement}
                 onChange={(e) => setStatement(e.target.value)}
                 placeholder={t('portalStatementPlaceholder')}
                 className="w-full px-4 py-2.5 bg-slate-100 dark:bg-blue-950/80 border border-slate-200 dark:border-blue-900 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
+              <FieldCounter value={statement} max={FIELD_LIMITS.statement} />
             </div>
 
             {/* Submit Button */}
             <button
               type="submit"
               disabled={isTodayClosed}
-              className={`w-full py-3.5 rounded-xl text-xs font-extrabold text-white shadow-lg transition-all flex items-center justify-center gap-2 cursor-pointer ${
+              className={`w-full py-3.5 rounded-xl text-xs font-extrabold text-white transition-all flex items-center justify-center gap-2 cursor-pointer ${
                 isTodayClosed
                   ? 'bg-slate-400 dark:bg-slate-700 shadow-none cursor-not-allowed'
                   : 'bg-blue-600 hover:bg-blue-500 shadow-blue-500/20 active:scale-98'
@@ -669,7 +672,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
       {/* Receipt Confirmation Modal: المستحقات قيد الانتظار حتى يؤكد الموظف الاستلام */}
       {pendingSettlement && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-          <div className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-100 p-6 space-y-5">
+          <div className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-100 p-6 space-y-5">
             <div className="text-center space-y-1">
               <div className="w-14 h-14 mx-auto bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
                 <PiggyBank className="w-7 h-7" />
@@ -678,8 +681,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
               <p className="text-xs text-slate-500">{t('confirmReceiptSubtitle')}</p>
             </div>
 
-            <div className="bg-gradient-to-r from-blue-700 to-blue-800 rounded-2xl p-5 text-white text-center shadow-lg relative overflow-hidden">
-              <div className="absolute -left-8 -top-8 w-32 h-32 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+            <div className="bg-blue-800 rounded-xl p-5 text-white text-center relative overflow-hidden">
               <span className="text-xs text-blue-100/80 font-medium block">{t('receiptVoucher')}</span>
               <span className="text-lg font-black block mt-0.5 dir-ltr">{pendingSettlement.voucherNo}</span>
               <div className="mt-3 text-3xl font-black dir-ltr">{formatCurrency(pendingSettlement.amount, settings.currency, lang)}</div>

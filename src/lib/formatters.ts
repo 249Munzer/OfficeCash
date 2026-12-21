@@ -15,20 +15,49 @@ import { Language } from './i18n';
 /** العملة الافتراضية الموحّدة للمكتب الجديد والتنسيقات */
 export const DEFAULT_CURRENCY = 'ر.س';
 
-export function formatCurrency(amount: number, currency: string = DEFAULT_CURRENCY, lang: Language = 'ar'): string {
-  const locale = lang === 'en' ? 'en-US' : 'ar-SA';
-  const formatted = new Intl.NumberFormat(locale, {
+/**
+ * locale موحّد للأرقام والتواريخ: أرقام لاتينية (0-9) في الواجهتين العربية والإنجليزية
+ * حتى لا تختلط الأرقام الهندية مع اللاتينية في الشاشة نفسها، وتقويم ميلادي دائماً.
+ */
+export function uiLocale(lang: Language = 'ar'): string {
+  return lang === 'en' ? 'en-US' : 'ar-SA-u-nu-latn-ca-gregory';
+}
+
+export function formatNumber(value: number, lang: Language = 'ar', maxFractionDigits = 2): string {
+  return new Intl.NumberFormat(uiLocale(lang), {
     minimumFractionDigits: 0,
-    maximumFractionDigits: 2,
-  }).format(amount || 0);
-  return `${formatted} ${currency}`;
+    maximumFractionDigits: maxFractionDigits,
+  }).format(value || 0);
+}
+
+export function formatCurrency(amount: number, currency: string = DEFAULT_CURRENCY, lang: Language = 'ar'): string {
+  return `${formatNumber(amount, lang)} ${currency}`;
+}
+
+/**
+ * مبلغ مختصر للبطاقات: من مليون فأكثر "2.99 مليون"، ومن 100 ألف فأكثر "250 ألف"،
+ * وما دون ذلك بلا كسور عشرية — حتى لا يخرج الرقم من البطاقة. القيمة الكاملة تُعرض في title.
+ */
+export function formatCompactCurrency(amount: number, currency: string = DEFAULT_CURRENCY, lang: Language = 'ar'): string {
+  const value = amount || 0;
+  const abs = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+  // 999,999 يُقرَّب إلى "1,000 ألف" — نعرضه بالمليون بدلاً من ذلك
+  if (abs >= 1_000_000 || Math.round(abs / 1_000) >= 1_000) {
+    const unit = lang === 'en' ? 'M' : 'مليون';
+    return `${sign}${formatNumber(abs / 1_000_000, lang, 2)} ${unit} ${currency}`;
+  }
+  if (abs >= 100_000) {
+    const unit = lang === 'en' ? 'K' : 'ألف';
+    return `${sign}${formatNumber(abs / 1_000, lang, 0)} ${unit} ${currency}`;
+  }
+  return `${sign}${formatNumber(abs, lang, 0)} ${currency}`;
 }
 
 export function formatDateArabic(dateStr: string, lang: Language = 'ar'): string {
   if (!dateStr) return '';
   const date = new Date(dateStr + 'T00:00:00');
-  const locale = lang === 'en' ? 'en-US' : 'ar-SA-u-ca-gregory';
-  return new Intl.DateTimeFormat(locale, {
+  return new Intl.DateTimeFormat(uiLocale(lang), {
     weekday: 'long',
     year: 'numeric',
     month: 'long',
@@ -36,10 +65,26 @@ export function formatDateArabic(dateStr: string, lang: Language = 'ar'): string
   }).format(date);
 }
 
-export function formatShortDate(dateStr: string): string {
+/** تاريخ بالشهر المكتوب بلا اسم اليوم: "21 ديسمبر 2026" */
+export function formatShortDate(dateStr: string, lang: Language = 'ar'): string {
   if (!dateStr) return '';
-  const [year, month, day] = dateStr.split('-');
-  return `${day}/${month}/${year}`;
+  const date = new Date(dateStr + 'T00:00:00');
+  if (Number.isNaN(date.getTime())) return dateStr;
+  return new Intl.DateTimeFormat(uiLocale(lang), {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  }).format(date);
+}
+
+/**
+ * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
+ * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
+ */
+export function shortName(fullName: string): string {
+  const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length <= 2) return parts.join(' ');
+  return `${parts[0]} ${parts[parts.length - 1]}`;
 }
 
 export function formatTimeArabic(timeStr: string, lang: Language = 'ar'): string {

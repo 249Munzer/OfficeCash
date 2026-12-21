@@ -1,6 +1,6 @@
 /**
  * Toast Container - حاوية عرض الإشعارات
- * تعرض جميع الإشعارات النشطة في زاوية الشاشة
+ * تعرض جميع الإشعارات النشطة أعلى منتصف الشاشة
  */
 
 import { AnimatePresence } from 'motion/react';
@@ -11,7 +11,8 @@ export function ToastContainer() {
   const { toasts, removeToast } = useToast();
 
   return (
-    <div className="fixed bottom-4 left-4 z-[9999] flex flex-col gap-2 pointer-events-none">
+    // أعلى منتصف الشاشة: بعيداً عن أزرار الحفظ أسفل النوافذ حتى لا يغطيها الإشعار
+    <div className="fixed top-4 left-1/2 -translate-x-1/2 z-[9999] flex flex-col items-center gap-2 pointer-events-none">
       <AnimatePresence mode="popLayout">
         {toasts.map((toast) => (
           <div key={toast.id} className="pointer-events-auto">

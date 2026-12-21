@@ -96,7 +96,7 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   const renderRow = (s: Settlement, withPayAction: boolean) => (
     <div
       key={s.id}
-      className="p-4 bg-white rounded-2xl border border-slate-100 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+      className="p-4 bg-white rounded-2xl border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
     >
       <div className="space-y-1.5 min-w-0">
         <div className="flex items-center gap-2 flex-wrap">
@@ -113,7 +113,7 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
               <span>·</span>
               <span>{t('settlementTypeDaily')}</span>
               <span>·</span>
-              <span>{formatShortDate(s.periodEnd)}</span>
+              <span>{formatShortDate(s.periodEnd, lang)}</span>
               <span>·</span>
               <span dir="ltr">{Math.round(s.commissionRate * 100)}%</span>
             </div>
@@ -150,7 +150,7 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
         {withPayAction && (
           <button
             onClick={() => setPayingSettlement(s)}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer shadow-md shadow-emerald-100"
+            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
           >
             <Banknote className="w-3.5 h-3.5" />
             <span>{t('confirmDisbursementBtn')}</span>
@@ -163,8 +163,7 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-gradient-to-l from-blue-700 to-blue-800 rounded-3xl p-6 text-white shadow-xl relative overflow-hidden">
-        <div className="absolute -right-10 -bottom-10 w-48 h-48 bg-white/10 rounded-full blur-2xl pointer-events-none"></div>
+      <div className="bg-blue-800 rounded-xl p-6 text-white relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center">

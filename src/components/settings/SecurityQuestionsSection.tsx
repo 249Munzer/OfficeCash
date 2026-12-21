@@ -109,7 +109,7 @@ export const SecurityQuestionsSection: React.FC<SecurityQuestionsSectionProps> =
   };
 
   return (
-    <div className="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-xs space-y-4">
+    <div className="bg-white rounded-2xl p-6 border border-slate-200/80 space-y-4">
       <h3 className="text-xs font-bold text-slate-800 uppercase tracking-wider border-b border-slate-100 pb-2 flex items-center justify-between gap-2">
         <span className="flex items-center gap-2">
           <ShieldQuestion className="w-4 h-4 text-blue-600" />

@@ -22,10 +22,11 @@ import {
 import { Service, FinancialEntry, OfficeSettings } from '../types';
 import { formatCurrency } from '../lib/formatters';
 import { makeT, validationMessage } from '../lib/i18n';
-import { validateName, validateAmount } from '../lib/validation';
+import { validateName, validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
+import { FieldCounter } from './FieldCounter';
 interface ServicesManagerProps {
   services: Service[];
   entries: FinancialEntry[];
@@ -143,7 +144,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
   return (
     <div className="space-y-6">
       {/* Top Banner */}
-      <div className="bg-white rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white border border-slate-200 rounded-xl p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
             <Briefcase className="w-5 h-5 text-blue-600" />
@@ -156,7 +157,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
 
         <button
           onClick={() => setShowAddModal(true)}
-          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-full text-xs font-bold shadow-md shadow-blue-100 flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 cursor-pointer transition-all active:scale-95"
         >
           <Plus className="w-4 h-4" />
           <span>{t('addServiceBtn')}</span>
@@ -164,7 +165,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
       </div>
 
       {/* Filters Bar */}
-      <div className="bg-white rounded-3xl p-4 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+      <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md w-full">
           <Search className="w-4 h-4 absolute right-3.5 top-2.5 text-slate-400" />
           <input
@@ -208,7 +209,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
       </div>
 
       {/* Services Table */}
-      <div className="bg-white rounded-3xl shadow-sm overflow-hidden">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-right text-xs">
             <thead className="bg-slate-50 text-slate-400 font-medium border-b border-slate-100">
@@ -229,8 +230,8 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
 
                 return (
                   <tr key={srv.id} className="hover:bg-blue-50/20 transition-colors">
-                    <td className="px-5 py-3.5 font-bold text-slate-900">
-                      {srv.name}
+                    <td className="px-5 py-3.5 font-bold text-slate-900 max-w-[16rem]">
+                      <span className="block truncate" title={srv.name}>{srv.name}</span>
                     </td>
                     <td className="px-5 py-3.5">
                       {srv.category ? (
@@ -320,9 +321,11 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                   required
                   placeholder={t('serviceNamePlaceholder')}
                   value={name}
+                  maxLength={FIELD_LIMITS.name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full border border-slate-200 rounded-xl p-2.5 font-bold"
                 />
+                <FieldCounter value={name} max={FIELD_LIMITS.name} />
               </div>
 
               <div>
@@ -396,11 +399,13 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                   type="text"
                   required
                   value={editingService.name}
+                  maxLength={FIELD_LIMITS.name}
                   onChange={(e) =>
                     setEditingService({ ...editingService, name: e.target.value })
                   }
                   className="w-full border border-slate-200 rounded-xl p-2.5 font-bold"
                 />
+                <FieldCounter value={editingService.name} max={FIELD_LIMITS.name} />
               </div>
 
               <div>

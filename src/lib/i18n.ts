@@ -105,9 +105,18 @@ const ar = {
   financialReportTitle: 'تقرير مالي: {title}',
 
   // Dashboard
-  dashSummaryTitle: 'لوحة التحكم المالية — ملخص اليوم',
   todayRevenueTitle: 'إيرادات اليوم',
-  dashSubtitle: 'متابعة الإيرادات والمقبيوضات النقدية والشبكة والمصروفات لحظياً بدقة متناهية.',
+  dashFactLine: '{count} معاملة · آخر معاملة {time}',
+  dashFactLineEmpty: 'لم تُسجَّل معاملات اليوم بعد',
+  dayLockedViewOnly: 'اليوم مُقفل — للعرض فقط',
+  netLine: 'الصافي',
+  onboardTitle: 'ابدأ أول يوم في 3 خطوات',
+  onboardHint: 'تظهر الأرقام هنا بعد تسجيل أول معاملة.',
+  onboardStepServices: 'أضف الخدمات وأسعارها',
+  onboardStepEmployees: 'أضف الموظفين ونسبهم',
+  onboardStepFirstEntry: 'سجّل أول معاملة (F2)',
+  onboardGo: 'ابدأ',
+  usernameRuleHint: 'حروف إنجليزية وأرقام و _ فقط · من 3 إلى 20',
   newEntryF2: '+ معاملة جديدة (F2)',
   addExpenseBtn: 'إضافة مصروف',
   closeDailyBtn: 'إغلاق اليومية',
@@ -131,7 +140,7 @@ const ar = {
 
   // Expenses Manager
   expensesPageTitle: 'إدارة المصروفات التشغيلية اليومية',
-  expensesPageSubtitle: 'تسجيل كافة المصروفات التشغيلية للمكتب لخصمها من صافي الإيراد اليومي بدقة',
+  expensesPageSubtitle: 'المصروفات تُخصم من صافي الإيراد اليومي',
   totalRecordedExpenses: 'إجمالي المصروفات المسجلة',
   newExpenseTitle: 'تسجيل مصروف جديد',
   expenseDateLabel: 'تاريخ المصروف',
@@ -215,7 +224,7 @@ const ar = {
 
   // Transactions Table
   txPageTitle: 'سجل المعاملات اليومية',
-  txPageSubtitle: 'تصفية واستعراض كافة المبالغ المستلمة وإصدار التقارير الجاهزة',
+  txPageSubtitle: 'كل المعاملات المسجلة مع التصفية والطباعة',
   printLog: 'طباعة السجل',
   periodLabel: 'الفترة الزمنية',
   filterToday: 'اليوم ({date})',
@@ -250,7 +259,7 @@ const ar = {
   // Employee Portal
   welcomeBack: 'أهلاً بك، {name}',
   pleaseSelectEmployee: 'يرجى تحديد الموظف',
-  portalSubtitle: 'تستطيع من هنا تسجيل معاملاتك اليومية ومتابعة سجلاتك فقط بسهولة',
+  portalSubtitle: 'معاملاتك اليوم وسجل دوامك',
   mySalesToday: 'مبيعاتي اليوم',
   totalEntriesToday: 'إجمالي المعاملات اليوم: {count}',
   cashWithMe: 'الكاش المقبوض معي',
@@ -272,7 +281,7 @@ const ar = {
   searchMyEntries: 'بحث في معاملاتي اليوم...',
   noEntriesYet: 'لم تقم بتسجيل معاملات اليوم بعد',
   switchEmpTitle: 'اختر حساب الموظف للبدء',
-  switchEmpSubtitle: 'يمكنك التبديل بين الموظفين بسهولة من أي جهاز في الشبكة المحلية',
+  switchEmpSubtitle: 'اختر الموظف ثم أدخل رمزه',
   switchEmpQuick: 'تبديل سريع (مدير)',
   switchEmpNeedsPin: 'يتطلب الرمز السري',
   switchEmpPinTitle: 'أدخل الرمز السري للموظف {name}',
@@ -290,7 +299,7 @@ const ar = {
 
   // Reports
   reportsPageTitle: 'التقارير المالية والتصفية الشهرية',
-  reportsPageSubtitle: 'تقارير تفصيلية جاهزة للطباعة والتصدير مباشرة بضغطة زر',
+  reportsPageSubtitle: 'تقارير الفترة للطباعة والتصدير',
   reportToday: 'تقرير اليوم',
   reportYesterday: 'تقرير الأمس',
   last7Days: 'آخر 7 أيام',
@@ -346,7 +355,7 @@ const ar = {
 
   // Employees Manager
   empPageTitle: 'إدارة الموظفين وكادر المكتب',
-  empPageSubtitle: 'إضافة الموظفين وتعيين ألوان مميزة ومتابعة الإيراد الفردي لكل موظف بكفاءة عالية',
+  empPageSubtitle: 'الموظفون ونسبهم وإيراد كل موظف',
   addEmployeeBtn: '+ إضافة موظف جديد',
   statusActive: 'نشط',
   statusInactive: 'غير نشط',
@@ -389,7 +398,7 @@ const ar = {
 
   // Services Manager
   srvPageTitle: 'دليل الخدمات والأسعار الافتراضية',
-  srvPageSubtitle: 'تحديد أسعار المعاملات والخدمات للتعبئة التلقائية السريعة أثناء تسجيل المعاملات',
+  srvPageSubtitle: 'الأسعار هنا تُعبّأ تلقائياً عند تسجيل المعاملة',
   addServiceBtn: '+ إضافة خدمة جديدة',
   searchServicePlaceholder: 'بحث في اسم الخدمة أو القسم...',
   allDepartments: 'جميع الأقسام ({count})',
@@ -460,7 +469,7 @@ const ar = {
 
   // Fast Entry Modal
   feTitle: 'تسجيل معاملة جديدة سريعة',
-  feSubtitle: 'إدخال فوري أقل من 5 ثوانٍ مع مفتاح Enter',
+  feSubtitle: 'اضغط Enter للحفظ والبقاء في النافذة',
   readyForNext: 'جاهز للمعاملة التالية',
   employeeDoingService: 'الموظف القائم بالخدمة',
   requiredService: 'الخدمة المطلوبة',
@@ -536,11 +545,11 @@ const ar = {
   lanLiveStatusTitle: 'حالة الربط الحالية:',
   lanRefreshStatus: 'تحديث الحالة',
   lanNoSyncCode: 'لا يوجد رمز مزامنة',
-  heroBadge: 'نظام محلي 100% بدون اشتراكات سحابية أو تعقيد',
+  heroBadge: 'يعمل بدون إنترنت وبدون اشتراك',
   heroTitle1: 'إدارة مالية متكاملة لـ',
   heroTitleHighlight: 'مكتبك وموظفيك',
   heroTitle2: 'في مكان واحد',
-  heroDescription: 'صُمم خصيصاً للمكاتب والشركات التي تتطلب سرعة فائقة وخصوصية مطلقة. تُمكّن المدراء من ضبط الحسابات اليومية والمصروفات والتصفية الشاملة، مع توفير واجهات فائقة البساطة للموظفين لتسجيل معاملاتهم اليومية.',
+  heroDescription: 'البيانات تُحفظ على أجهزة المكتب فقط. المدير يتابع الإيراد والمصروفات وإغلاق اليوم وتصفية الموظفين، والموظف يسجّل معاملاته من جهازه.',
   featLocalTitle: 'حفظ محلي وأمان مطلق',
   featLocalDesc: 'البيانات مشفرة ومحفوظة داخل شبكة مكتبكم الخاصة، دون أي اعتماد على سيرفرات خارجية.',
   featPerEmployeeTitle: 'واجهة خاصة بكل موظف',
@@ -902,9 +911,18 @@ const en: Dict = {
   financialReportTitle: 'Financial Report: {title}',
 
   // Dashboard
-  dashSummaryTitle: 'Financial Dashboard — Today\'s Summary',
   todayRevenueTitle: 'Today\'s Revenue',
-  dashSubtitle: 'Track revenue, cash, card, and expenses in real time with precision.',
+  dashFactLine: '{count} transactions · last at {time}',
+  dashFactLineEmpty: 'No transactions recorded today yet',
+  dayLockedViewOnly: 'Day closed — view only',
+  netLine: 'Net',
+  onboardTitle: 'Start your first day in 3 steps',
+  onboardHint: 'Figures appear here after the first transaction.',
+  onboardStepServices: 'Add services and prices',
+  onboardStepEmployees: 'Add employees and their commission',
+  onboardStepFirstEntry: 'Record the first transaction (F2)',
+  onboardGo: 'Start',
+  usernameRuleHint: 'English letters, digits and _ only · 3 to 20',
   newEntryF2: '+ New Entry (F2)',
   addExpenseBtn: 'Add Expense',
   closeDailyBtn: 'Close Day',
@@ -928,7 +946,7 @@ const en: Dict = {
 
   // Expenses Manager
   expensesPageTitle: 'Daily Operational Expenses Management',
-  expensesPageSubtitle: 'Record all operational expenses to deduct from today\'s net revenue accurately',
+  expensesPageSubtitle: 'Expenses are deducted from the day\'s net revenue',
   totalRecordedExpenses: 'Total Recorded Expenses',
   newExpenseTitle: 'Record New Expense',
   expenseDateLabel: 'Expense Date',
@@ -1008,7 +1026,7 @@ const en: Dict = {
 
   // Transactions Table
   txPageTitle: 'Daily Financial Transactions Log',
-  txPageSubtitle: 'Filter and review all received amounts and generate ready reports',
+  txPageSubtitle: 'All recorded transactions, with filters and printing',
   printLog: 'Print Log',
   periodLabel: 'Period',
   filterToday: 'Today ({date})',
@@ -1043,7 +1061,7 @@ const en: Dict = {
   // Employee Portal
   welcomeBack: 'Welcome, {name}',
   pleaseSelectEmployee: 'Please select an employee',
-  portalSubtitle: 'Log your daily transactions and view your personal records easily here',
+  portalSubtitle: 'Your transactions today and your attendance',
   mySalesToday: 'My Sales Today',
   totalEntriesToday: 'Total entries today: {count}',
   cashWithMe: 'Cash Collected with Me',
@@ -1065,7 +1083,7 @@ const en: Dict = {
   searchMyEntries: 'Search my entries today...',
   noEntriesYet: 'You have not recorded any financial entries today yet',
   switchEmpTitle: 'Choose an employee account to start',
-  switchEmpSubtitle: 'Easily switch between employees from any device on the local network',
+  switchEmpSubtitle: 'Choose the employee, then enter their PIN',
   switchEmpQuick: 'Quick switch (admin)',
   switchEmpNeedsPin: 'PIN required',
   switchEmpPinTitle: 'Enter the PIN of employee {name}',
@@ -1083,7 +1101,7 @@ const en: Dict = {
 
   // Reports
   reportsPageTitle: 'Financial Reports & Monthly Settlement',
-  reportsPageSubtitle: 'Detailed reports ready to print and export with one click',
+  reportsPageSubtitle: 'Period reports for printing and export',
   reportToday: 'Today Report',
   reportYesterday: 'Yesterday Report',
   last7Days: 'Last 7 Days',
@@ -1139,7 +1157,7 @@ const en: Dict = {
 
   // Employees Manager
   empPageTitle: 'Employee & Office Staff Management',
-  empPageSubtitle: 'Add employees, assign distinct colors, and track each employee\'s individual revenue efficiently',
+  empPageSubtitle: 'Employees, their commission, and each one\'s revenue',
   addEmployeeBtn: '+ Add New Employee',
   statusActive: 'Active',
   statusInactive: 'Inactive',
@@ -1182,7 +1200,7 @@ const en: Dict = {
 
   // Services Manager
   srvPageTitle: 'Services & Default Pricing Directory',
-  srvPageSubtitle: 'Set transaction and service prices for quick auto-fill when recording entries',
+  srvPageSubtitle: 'Prices here auto-fill when recording a transaction',
   addServiceBtn: '+ Add New Service',
   searchServicePlaceholder: 'Search by service name or department...',
   allDepartments: 'All Departments ({count})',
@@ -1253,7 +1271,7 @@ const en: Dict = {
 
   // Fast Entry Modal
   feTitle: 'New Quick Entry',
-  feSubtitle: 'Instant entry in under 5 seconds with the Enter key',
+  feSubtitle: 'Press Enter to save and keep the window open',
   readyForNext: 'Ready for next entry',
   employeeDoingService: 'Employee performing the service',
   requiredService: 'Required Service',
@@ -1329,11 +1347,11 @@ const en: Dict = {
   lanLiveStatusTitle: 'Current link status:',
   lanRefreshStatus: 'Refresh status',
   lanNoSyncCode: 'No sync code',
-  heroBadge: '100% local system with no cloud subscriptions or complexity',
+  heroBadge: 'Works offline, no subscription',
   heroTitle1: 'Integrated financial management for',
   heroTitleHighlight: 'your office & employees',
   heroTitle2: 'in one place',
-  heroDescription: 'Designed for offices and companies requiring ultimate speed and absolute privacy. It enables managers to manage daily accounts, expenses, and full settlement, while providing ultra-simple interfaces for employees to record their daily transactions.',
+  heroDescription: 'Data stays on the office\'s own devices. The manager tracks revenue, expenses, day closing and employee settlements; each employee records their own transactions.',
   featLocalTitle: 'Local Storage & Absolute Security',
   featLocalDesc: 'Data is encrypted and stored within your office\'s private network, with no reliance on external servers.',
   featPerEmployeeTitle: 'Dedicated Interface Per Employee',

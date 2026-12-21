@@ -66,7 +66,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15 }}
-            className="bg-white w-full max-w-sm rounded-3xl shadow-2xl border border-slate-100 p-6 text-center space-y-4 relative"
+            className="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-100 p-6 text-center space-y-4 relative"
           >
         <button
           onClick={onClose}
@@ -103,7 +103,7 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
               onConfirm();
               onClose();
             }}
-            className={`flex-1 text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer shadow-md ${
+            className={`flex-1 text-white py-2.5 rounded-full text-xs font-bold transition-all cursor-pointer ${
               isDanger
                 ? 'bg-rose-600 hover:bg-rose-500 shadow-rose-100'
                 : 'bg-amber-600 hover:bg-amber-500 shadow-amber-100'

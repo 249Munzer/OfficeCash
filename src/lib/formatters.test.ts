@@ -5,6 +5,8 @@ import {
   formatDateArabic,
   formatShortDate,
   formatTimeArabic,
+  formatCompactCurrency,
+  shortName,
   getDateStringFrom,
   getTodayDateString,
   getCurrentTimeString,
@@ -23,7 +25,7 @@ describe('formatters', () => {
   });
 
   it('formatCurrency handles zero and decimal values', () => {
-    expect(formatCurrency(0)).toContain('٠');
+    expect(formatCurrency(0)).toContain('0');
     expect(formatCurrency(0)).toContain('ر.س');
     expect(formatCurrency(1.5, 'ر.س', 'en')).toContain('1.5');
   });
@@ -42,8 +44,34 @@ describe('formatters', () => {
     expect(out.length).toBeGreaterThan(0);
   });
 
-  it('formatShortDate converts YYYY-MM-DD to DD/MM/YYYY', () => {
-    expect(formatShortDate('2026-03-07')).toBe('07/03/2026');
+  it('formatCurrency uses Latin digits in Arabic too (no mixed numerals)', () => {
+    const out = formatCurrency(2987652.75);
+    expect(out).toContain('2,987,652.75');
+    expect(out).not.toMatch(/[٠-٩]/);
+  });
+
+  it('formatShortDate uses the written month, not 07/03', () => {
+    const ar = formatShortDate('2026-03-07');
+    expect(ar).toContain('مارس');
+    expect(ar).toContain('2026');
+    expect(ar).not.toMatch(/[٠-٩]/);
+    expect(formatShortDate('2026-03-07', 'en')).toBe('March 7, 2026');
+  });
+
+  it('formatCompactCurrency abbreviates millions and thousands', () => {
+    expect(formatCompactCurrency(2987652.75)).toBe('2.99 مليون ر.س');
+    expect(formatCompactCurrency(250000, 'SAR', 'en')).toBe('250 K SAR');
+    expect(formatCompactCurrency(1234.56, 'SAR', 'en')).toBe('1,235 SAR');
+    expect(formatCompactCurrency(-1500000, 'SAR', 'en')).toBe('-1.5 M SAR');
+    expect(formatCompactCurrency(0)).toBe('0 ر.س');
+    expect(formatCompactCurrency(999999, 'SAR', 'en')).toBe('1 M SAR');
+  });
+
+  it('shortName keeps first and family name only', () => {
+    expect(shortName('عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني')).toBe('عبدالرحمن القحطاني');
+    expect(shortName('سارة علي')).toBe('سارة علي');
+    expect(shortName('  أحمد  ')).toBe('أحمد');
+    expect(shortName('')).toBe('');
   });
 
   it('formatShortDate returns empty for empty input', () => {
