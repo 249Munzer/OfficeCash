@@ -533,7 +533,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     {serviceReport.map((srv) => (
                       <tr key={srv.id} className="hover:bg-slate-50">
                         <td className="px-4 py-3 font-bold">{srv.name}</td>
-                        <td className="px-4 py-3 text-slate-500">{srv.category}</td>
+                        <td className="px-4 py-3 text-slate-500">{srv.category || t('serviceNoCategory')}</td>
                         <td className="px-4 py-3 dir-ltr text-right">
                           {formatCurrency(srv.defaultPrice, settings.currency, lang)}
                         </td>
