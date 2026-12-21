@@ -1,0 +1,19 @@
+node_modules/
+
+# مخرجات البناء والمُثبِّت
+dist/
+dist-electron/
+
+# بيانات محلية وأسرار
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+!.env.example
+
+# سجلات وملفات النظام
+*.log
+logs/
+.DS_Store
+Thumbs.db
