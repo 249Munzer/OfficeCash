@@ -219,6 +219,8 @@ const ar = {
   backupFailed: 'تعذّر إنشاء النسخة الاحتياطية',
   // حماية الدخول
   loginLockedOut: 'محاولات خاطئة كثيرة. حاول مجدداً بعد {seconds} ثانية.',
+  sessionExpired: 'انتهت الجلسة. سجّل الدخول مجدداً.',
+  lpErrLanJoinBackup: 'تعذّر أخذ نسخة احتياطية قبل الانضمام، فلم يُمسح شيء. تحقق من مساحة القرص ثم أعد المحاولة.',
   defaultAccountant: 'المحاسب المسؤول',
   defaultClosingNote: 'تم تقفيل المطابقة اليومية',
 
@@ -692,6 +694,7 @@ const ar = {
   valErrPinLength: 'الرمز السري يجب أن يكون من 4 إلى 6 أرقام',
   valErrWeakPin: 'هذا الرمز السري ضعيف جداً، اختر رمزاً أكثر أماناً',
   valErrUsernameFormat: 'اسم المستخدم يجب أن يكون 3-20 حرفاً (أحرف، أرقام، أو _)',
+  valErrUsernameTaken: 'اسم المستخدم مستخدم لموظف آخر.',
   valErrPhone: 'رقم الهاتف غير صحيح',
   valErrDate: 'التاريخ غير صحيح',
   valErrFuture: 'التاريخ في المستقبل البعيد',
@@ -1021,6 +1024,8 @@ const en: Dict = {
   backupCreated: 'Backup saved',
   backupFailed: 'Could not create the backup',
   loginLockedOut: 'Too many wrong attempts. Try again in {seconds} seconds.',
+  sessionExpired: 'Your session has ended. Please sign in again.',
+  lpErrLanJoinBackup: 'Could not take a backup before joining, so nothing was erased. Check free disk space and try again.',
   defaultAccountant: 'Responsible Accountant',
   defaultClosingNote: 'Daily reconciliation closed',
 
@@ -1494,6 +1499,7 @@ const en: Dict = {
   valErrPinLength: 'PIN must be 4 to 6 digits',
   valErrWeakPin: 'This PIN is too weak, choose a stronger one',
   valErrUsernameFormat: 'Username must be 3-20 characters (letters, digits, or _)',
+  valErrUsernameTaken: 'This username is already used by another employee.',
   valErrPhone: 'Invalid phone number',
   valErrDate: 'Invalid date',
   valErrFuture: 'Date is too far in the future',

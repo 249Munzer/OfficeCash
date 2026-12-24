@@ -103,6 +103,63 @@ export function buildDailySettlement(args: BuildDailySettlementArgs): Settlement
   };
 }
 
+/** مجموع ما سبقت تصفيته لموظف في يوم معيّن (بأي حالة: معلّقة/مؤكَّدة/مدفوعة). */
+export function settledForDay(
+  settlements: Settlement[],
+  employeeId: string,
+  date: string
+): { amount: number; gross: number; count: number } {
+  let amount = 0;
+  let gross = 0;
+  let count = 0;
+  for (const s of settlements) {
+    if (s.employeeId !== employeeId || s.type !== 'daily_commission' || s.periodEnd !== date) continue;
+    amount += s.amount || 0;
+    gross += s.grossRevenue || 0;
+    count += 1;
+  }
+  return { amount: round2(amount), gross: round2(gross), count };
+}
+
+/**
+ * معرّف ثابت لتصفية يوم موظف: جهازان يُنشئان نفس التصفية وهما غير متصلين يحصلان على نفس المعرّف،
+ * فتتحد عند المزامنة بدل أن تظهر تصفيتان (صرف مزدوج).
+ */
+export function dailySettlementId(employeeId: string, date: string, seq: number): string {
+  return seq === 0 ? `set-${employeeId}-${date}` : `set-${employeeId}-${date}-${seq}`;
+}
+
+/**
+ * التصفية المتبقية لموظف عن يوم: النسبة من كل معاملاته ناقص ما سبقت تصفيته (بأي حالة).
+ * سابقاً: تصفية "مدفوعة" لم تكن تُحتسب، فيُنشئ إقفال اليوم تصفية ثانية بكامل المبلغ (صرف مزدوج)،
+ * وتصفية "معلّقة" كانت تمنع احتساب معاملات أُضيفت بعدها (نقص في المستحق).
+ * @returns null إن لم يتبقَّ شيء
+ */
+export function buildRemainingDailySettlement(
+  args: BuildDailySettlementArgs & { settlements: Settlement[]; createdBy?: string }
+): Settlement | null {
+  const rate = commissionRateForEmployee(args.employee);
+  const gross = round2(args.entries.reduce((sum, e) => sum + e.amount, 0));
+  const settled = settledForDay(args.settlements, args.employee.id, args.date);
+  const amount = round2(round2(gross * rate) - settled.amount);
+  if (amount <= 0) return null;
+  return {
+    id: dailySettlementId(args.employee.id, args.date, settled.count),
+    employeeId: args.employee.id,
+    employeeName: args.employee.name,
+    type: 'daily_commission',
+    periodStart: args.date,
+    periodEnd: args.date,
+    grossRevenue: round2(Math.max(0, gross - settled.gross)),
+    amount,
+    commissionRate: rate,
+    status: 'pending',
+    voucherNo: args.voucherNo,
+    createdAt: args.createdAt,
+    createdBy: args.createdBy ?? args.employee.id,
+  };
+}
+
 /** هل توجد تصفية يومية قائمة (غير مدفوعة) لنفس الموظف في نفس اليوم؟ */
 export function hasPendingDailySettlement(settlements: Settlement[], employeeId: string, date: string): boolean {
   return settlements.some(
@@ -153,13 +210,6 @@ export interface BuildDayCloseSettlementsArgs {
 export function buildDayCloseSettlements(args: BuildDayCloseSettlementsArgs): Settlement[] {
   const { entries, employees, settlements, date, now } = args;
 
-  // منع التكرار: الموظف الذي لديه تصفية غير مدفوعة لنفس اليوم يُستثنى
-  const alreadySettled = new Set(
-    settlements
-      .filter((s) => s.type === 'daily_commission' && s.periodEnd === date && s.status !== 'paid')
-      .map((s) => s.employeeId)
-  );
-
   const byEmployee = new Map<string, FinancialEntry[]>();
   for (const e of entries) {
     if (e.date !== date) continue;
@@ -176,33 +226,23 @@ export function buildDayCloseSettlements(args: BuildDayCloseSettlementsArgs): Se
   const result: Settlement[] = [];
   for (const emp of employees) {
     if (!emp.isActive) continue;
-    if (alreadySettled.has(emp.id)) continue;
     if (!isEligibleForDailyCommission(emp)) continue;
 
     const empEntries = byEmployee.get(emp.id) ?? [];
     if (empEntries.length === 0) continue;
-    const grossRevenue = round2(empEntries.reduce((sum, e) => sum + e.amount, 0));
-    if (grossRevenue <= 0) continue;
 
-    const rate = commissionRateForEmployee(emp);
-    const amount = round2(grossRevenue * rate);
-    if (amount <= 0) continue;
-
-    result.push({
-      id: `set-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      employeeId: emp.id,
-      employeeName: emp.name,
-      type: 'daily_commission',
-      periodStart: date,
-      periodEnd: date,
-      grossRevenue,
-      amount,
-      commissionRate: rate,
-      status: 'pending',
+    // المتبقي فقط بعد خصم كل ما سبقت تصفيته لنفس اليوم (يمنع التكرار والصرف المزدوج)
+    const remaining = buildRemainingDailySettlement({
+      employee: emp,
+      entries: empEntries,
+      settlements,
+      date,
       voucherNo: voucherNoFor(date, seq),
       createdAt: now,
       createdBy: 'system',
     });
+    if (!remaining) continue;
+    result.push(remaining);
     seq += 1;
   }
   return result;

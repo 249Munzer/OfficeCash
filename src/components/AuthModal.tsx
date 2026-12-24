@@ -16,7 +16,7 @@
  * @param {string} props.initialTab - التبويب الابتدائي: موظف أو مدير (اختياري)
  */
 import React, { useState, useEffect } from 'react';
-import { Shield, Users, Radio, CheckCircle2, Building2 } from 'lucide-react';
+import { Shield, Users, Building2 } from 'lucide-react';
 import { Employee, OfficeSettings } from '../types';
 import { makeT } from '../lib/i18n';
 import { motion, AnimatePresence } from 'motion/react';
@@ -57,7 +57,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   initialTab = 'employee',
 }) => {
   const [authType, setAuthType] = useState<'employee' | 'admin'>(initialTab);
-  const [copiedSyncCode, setCopiedSyncCode] = useState<boolean>(false);
 
   const t = makeT(settings.language);
 
@@ -65,16 +64,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   useEffect(() => {
     if (isOpen) {
       setAuthType(initialTab);
-      setCopiedSyncCode(false);
     }
   }, [isOpen, initialTab]);
-
-  const handleCopySyncCode = () => {
-    const code = settings.networkSyncCode || '';
-    navigator.clipboard.writeText(code);
-    setCopiedSyncCode(true);
-    setTimeout(() => setCopiedSyncCode(false), 2500);
-  };
 
   const handleEmployeeLogin = async (employeeId: string, pin: string) => {
     const success = await onLoginAsEmployee(employeeId, pin);
@@ -112,13 +103,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
                   {t('loginGatewaySubtitle')}
                 </span>
 
-                <button
-                  onClick={handleCopySyncCode}
-                  className="bg-white/10 hover:bg-white/20 text-white text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  {copiedSyncCode ? <CheckCircle2 className="w-3 h-3 text-emerald-400" /> : <Radio className="w-3 h-3 text-blue-300" />}
-                  <span>{copiedSyncCode ? t('codeCopied') : settings.networkSyncCode || t('lanNoSyncCode')}</span>
-                </button>
+                {/* رمز المزامنة لا يُعرض هنا: النافذة متاحة قبل تسجيل الدخول، والرمز يكفي لنسخ
+                    كل بيانات المكتب من أي جهاز على الشبكة. يراه المدير فقط في الإعدادات. */}
 
                 {syncStatus?.connected && syncStatus.peerCount > 0 && (
                   <span className="bg-emerald-500/20 text-emerald-300 text-xs font-bold px-2.5 py-1 rounded-full flex items-center gap-1.5">

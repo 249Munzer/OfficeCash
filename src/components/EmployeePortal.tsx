@@ -56,9 +56,8 @@ import {
   computeCommission,
   commissionRateForEmployee,
   isEligibleForDailyCommission,
-  buildDailySettlement,
+  buildRemainingDailySettlement,
   nextVoucherNo,
-  hasPendingDailySettlement,
   employeeWallet,
 } from '../lib/settlement';
 import { makeT, validationMessage } from '../lib/i18n';
@@ -224,14 +223,15 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
     showSuccess(t('dayFinishedToast'));
 
     if (eligibleForCommission && myTodayRevenue > 0) {
-      if (!hasPendingDailySettlement(settlements, activeEmployee.id, today)) {
-        const newSettlement = buildDailySettlement({
-          employee: activeEmployee,
-          entries: myTodayEntries,
-          date: today,
-          voucherNo: nextVoucherNo(today, settlements),
-          createdAt: new Date().toISOString(),
-        });
+      const newSettlement = buildRemainingDailySettlement({
+        employee: activeEmployee,
+        entries: myTodayEntries,
+        settlements,
+        date: today,
+        voucherNo: nextVoucherNo(today, settlements),
+        createdAt: new Date().toISOString(),
+      });
+      if (newSettlement) {
         onAddSettlement(newSettlement);
         showSuccess(t('settlementCreatedToast', { name: activeEmployee.name }));
         setPendingSettlement(newSettlement);

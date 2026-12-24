@@ -6,6 +6,7 @@ import {
   isEligibleForDailyCommission,
   commissionRateForEmployee,
   buildDailySettlement,
+  buildRemainingDailySettlement,
   hasPendingDailySettlement,
   employeeWallet,
   buildDayCloseSettlements,
@@ -280,5 +281,62 @@ describe('computeNetIncome', () => {
 
   it('rounds to 2 decimal places', () => {
     expect(computeNetIncome(100.555, 10.001, 5.002)).toBe(85.55);
+  });
+});
+
+describe('منع الصرف المزدوج (تدقيق 2026-12)', () => {
+  const ahmed = emp({ id: 'emp-1', contract: { mode: 'percentage', commissionRate: 0.25 } });
+  const e = (id: string, amount: number): FinancialEntry => ({ ...entry(amount), id });
+
+  it('لا يُنشئ إقفال اليوم تصفية ثانية بكامل المبلغ بعد صرف تصفية الموظف', () => {
+    const result = buildDayCloseSettlements({
+      entries: [e('a', 1000)],
+      employees: [ahmed],
+      settlements: [settlement({ status: 'paid', amount: 250, grossRevenue: 1000 })],
+      date: '2026-08-06',
+      now: '2026-08-06T20:00:00.000Z',
+    });
+    expect(result).toEqual([]);
+  });
+
+  it('يُنشئ تصفية تكميلية بالفرق فقط لمعاملات أُضيفت بعد التصفية الأولى', () => {
+    const result = buildDayCloseSettlements({
+      entries: [e('a', 1000), e('b', 400)],
+      employees: [ahmed],
+      settlements: [settlement({ status: 'pending', amount: 250, grossRevenue: 1000 })],
+      date: '2026-08-06',
+      now: '2026-08-06T20:00:00.000Z',
+    });
+    expect(result.length).toBe(1);
+    expect(result[0].amount).toBe(100);
+    expect(result[0].grossRevenue).toBe(400);
+  });
+
+  it('معرّف ثابت لأول تصفية في اليوم حتى تتحد التصفيات المتزامنة من جهازين', () => {
+    const args = {
+      employee: ahmed,
+      entries: [e('a', 1000)],
+      settlements: [] as Settlement[],
+      date: '2026-08-06',
+      voucherNo: 'SF-20260806-001',
+      createdAt: '2026-08-06T20:00:00.000Z',
+    };
+    const a = buildRemainingDailySettlement(args);
+    const b = buildRemainingDailySettlement({ ...args, createdAt: '2026-08-06T20:00:05.000Z' });
+    expect(a?.id).toBe('set-emp-1-2026-08-06');
+    expect(a?.id).toBe(b?.id);
+  });
+
+  it('يعيد null حين لا يتبقى مستحق', () => {
+    expect(
+      buildRemainingDailySettlement({
+        employee: ahmed,
+        entries: [e('a', 1000)],
+        settlements: [settlement({ amount: 250 })],
+        date: '2026-08-06',
+        voucherNo: 'x',
+        createdAt: 'x',
+      })
+    ).toBeNull();
   });
 });

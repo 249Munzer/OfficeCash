@@ -13,6 +13,7 @@
  * @param {Function} props.onAddSettlement - إضافة تسوية
  * @param {Function} props.onPrintClosingReport - طباعة تقرير الإغلاق (اختياري)
  */
+import { dayClosingId } from '../lib/ids';
 import React, { useState } from 'react';
 import {
   Lock,
@@ -118,7 +119,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
     }
 
     const newClosing: DayClosing = {
-      id: `close-${Date.now()}`,
+      id: dayClosingId(today),
       date: today,
       closingTimestamp: `${today}T${getCurrentTimeString()}`,
       totalRevenue,

@@ -5,6 +5,9 @@ const { SyncEngine } = require('./sync-engine');
 const { BackupManager } = require('./backup');
 const { createLogger } = require('./logger');
 const T = require('./tables');
+const { createSyncData, PRESERVED_ON_SAVE, SYNC_CODE_MASK } = require('./sync-data');
+const { createDataService } = require('./data-service');
+const { assertEmployeeMayWrite, validateRow } = require('./permissions');
 const { AuthGate, ForbiddenError, hashCredential, verifyCredential, normalizeAnswer, isValidSetupPin } = require('./auth');
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -50,75 +53,16 @@ function createWindow() {
   }
 }
 
-// ======================= الإعدادات =======================
-
-// مفاتيح محلية لا تُعرض للواجهة ولا تُرسل عبر المزامنة
-const LOCAL_SETTING_KEYS = ['authSession', 'machineId', 'settingsUpdatedAt'];
-const PRESERVED_ON_SAVE = ['authSession', 'machineId'];
-
-function readSettings() {
-  const rows = db.prepare('SELECT * FROM settings').all();
-  const settings = {};
-  for (const r of rows) {
-    if (LOCAL_SETTING_KEYS.includes(r.key)) continue;
-    try {
-      settings[r.key] = JSON.parse(r.value);
-    } catch {
-      settings[r.key] = r.value;
-    }
-  }
-  return settings;
-}
-
-function getSettingsUpdatedAt() {
-  const row = db.prepare('SELECT value FROM settings WHERE key = ?').get('settingsUpdatedAt');
-  return row ? row.value : '';
-}
-
-function writeSettings(settingsObj, updatedAt) {
-  const placeholders = PRESERVED_ON_SAVE.map(() => '?').join(', ');
-  db.prepare(`DELETE FROM settings WHERE key NOT IN (${placeholders})`).run(...PRESERVED_ON_SAVE);
-  const stmt = db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)');
-  for (const [k, v] of Object.entries(settingsObj || {})) {
-    if (LOCAL_SETTING_KEYS.includes(k)) continue;
-    stmt.run(k, JSON.stringify(v));
-  }
-  stmt.run('settingsUpdatedAt', updatedAt);
-}
+// ======================= الإعدادات واللقطات =======================
+const syncData = createSyncData(db);
+const { readSettings, writeSettings, takeSnapshot, mergeSnapshot, mergeSnapshotWithDelta, adoptSnapshot } = syncData;
+// eslint-disable-next-line prefer-const
+let syncEngine;
+const dataService = createDataService({ db, syncData, getEngine: () => syncEngine });
+const { mutate, saveDayClosingRow } = dataService;
 
 // المصادقة والصلاحيات: التحقق من الرموز وإنشاء الجلسات وفحص الدور لكل عملية حساسة
 const gate = new AuthGate({ db, readSettings });
-
-// ======================= اللقطات (للمزامنة) =======================
-
-function takeSnapshot() {
-  return {
-    ...T.takeTablesSnapshot(db),
-    settings: readSettings(),
-    settingsUpdatedAt: getSettingsUpdatedAt(),
-  };
-}
-
-/** دمج لقطة من جهاز آخر: الأحدث يفوز لكل صف وللإعدادات ككل. */
-function mergeSnapshot(snap) {
-  let changes = 0;
-  db.transaction(() => {
-    changes += T.mergeTablesSnapshot(db, snap);
-    if (snap && snap.settings && typeof snap.settingsUpdatedAt === 'string' && snap.settingsUpdatedAt > getSettingsUpdatedAt()) {
-      writeSettings(snap.settings, snap.settingsUpdatedAt);
-      changes++;
-    }
-  })();
-  return changes;
-}
-
-/** تبنّي لقطة المكتب المضيف بالكامل عند الانضمام. */
-function adoptSnapshot(snap) {
-  db.transaction(() => {
-    T.adoptTablesSnapshot(db, snap);
-    if (snap && snap.settings) writeSettings(snap.settings, snap.settingsUpdatedAt || T.nowIso());
-  })();
-}
 
 function notifyWindowsOfDataChange() {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -127,14 +71,18 @@ function notifyWindowsOfDataChange() {
 }
 
 // ======================= محرك مزامنة الشبكة المحلية =======================
-const syncEngine = new SyncEngine({
+syncEngine = new SyncEngine({
   db,
   takeSnapshot,
   mergeSnapshot,
+  mergeSnapshotWithDelta,
+  digest: syncData.digest,
   adoptSnapshot,
-  beforeAdopt: () => backups.create('before-join'),
+  // false يلغي الانضمام: لا نمسح بيانات الجهاز دون نسخة احتياطية ناجحة
+  beforeAdopt: async () => !!(await backups.create('before-join')),
   notifyWindowsOfDataChange,
   logger,
+  resolveCode: () => readSettings().networkSyncCode || '',
 });
 syncEngine.onStatusChange = (status) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
@@ -159,6 +107,10 @@ app.whenReady().then(() => {
 process.on('uncaughtException', (error) => logger.error('Uncaught Exception', error));
 process.on('unhandledRejection', (error) => logger.error('Unhandled Rejection', error));
 
+app.on('before-quit', () => {
+  syncEngine.stop().catch(() => {});
+});
+
 app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') app.quit();
 });
@@ -175,6 +127,8 @@ function handle(channel, fn) {
         logger.warn(`${channel} rejected: day ${err.date} is closed`);
       } else if (err && err.code === 'FORBIDDEN') {
         logger.warn(`${channel} rejected: not permitted for the current session`);
+      } else if (err && err.code === 'INVALID_ROW') {
+        logger.warn(`${channel} rejected: ${err.message}`);
       } else {
         logger.error(`IPC ${channel} failed`, err);
       }
@@ -183,19 +137,19 @@ function handle(channel, fn) {
   });
 }
 
-/** تنفيذ تغيير محلي داخل معاملة ثم بثه للأقران إن غيّر شيئاً. */
-function mutate(fn) {
-  const changed = db.transaction(fn)();
-  if (changed) syncEngine.broadcastLocalChange();
-  return true;
-}
-
 // ما يحق للموظف كتابته: معاملاته، وحضوره، وتأكيد استلام مستحقاته. كل ما عداه للمدير فقط.
 const EMPLOYEE_WRITABLE = new Set(['financial_entries', 'attendance', 'settlements']);
 
-function requireWrite(table, action) {
-  if (EMPLOYEE_WRITABLE.has(table)) gate.requireSession(action);
-  else gate.requireAdmin(action);
+/**
+ * فحص صلاحية الكتابة: المدير (أو مرحلة الإعداد) يكتب كل شيء؛ الموظف يكتب صفوفه هو فقط
+ * وبالقيود الموضحة في permissions.js.
+ */
+function requireWrite(table, action, row) {
+  validateRow(table, row);
+  if (!EMPLOYEE_WRITABLE.has(table)) return gate.requireAdmin(action);
+  gate.requireSession(action);
+  if (!gate.officeExists() || gate.isAdmin()) return;
+  assertEmployeeMayWrite(db, gate.current(), table, row);
 }
 
 function registerTable(table, names) {
@@ -204,7 +158,7 @@ function registerTable(table, names) {
   if (names.upsert) {
     for (const ch of names.upsert) {
       handle(ch, (row) => {
-        requireWrite(table, ch);
+        requireWrite(table, ch, row);
         return mutate(() => T.upsertRows(db, table, [row]));
       });
     }
@@ -226,13 +180,9 @@ function registerTable(table, names) {
   }
 }
 
-function saveDayClosingRow(closing) {
-  const dup = db.prepare('SELECT id FROM day_closings WHERE date = ? AND id != ?').all(closing.date, closing.id).map((r) => r.id);
-  return T.deleteRows(db, 'day_closings', dup) + T.upsertRows(db, 'day_closings', [closing]);
-}
-
+/** مسح البيانات بعد نسخة احتياطية إلزامية؛ إن فشلت النسخة (قرص ممتلئ مثلاً) لا يُمسح شيء. */
 async function wipe(reason, { settings = false, keepSettingsKeys = PRESERVED_ON_SAVE } = {}) {
-  await backups.create(reason);
+  if (!(await backups.create(reason))) throw new Error('BACKUP_FAILED');
   db.transaction(() => {
     T.wipeAllTables(db);
     if (settings) {
@@ -244,6 +194,13 @@ async function wipe(reason, { settings = false, keepSettingsKeys = PRESERVED_ON_
       }
     }
   })();
+}
+
+/** الواجهة قد تحمل رمز المزامنة مخفياً؛ عند الحفظ نعيد الرمز الحقيقي بدل كتابة القناع. */
+function keepRealSyncCode(settingsObj) {
+  if (!settingsObj || typeof settingsObj !== 'object') return settingsObj;
+  if (settingsObj.networkSyncCode !== SYNC_CODE_MASK) return settingsObj;
+  return { ...settingsObj, networkSyncCode: readSettings().networkSyncCode || '' };
 }
 
 /** التحقق من إجابات أسئلة الأمان بالترتيب المحفوظ (دون كشف أي سؤال خاطئ). */
@@ -272,8 +229,7 @@ function setupAuthHandlers() {
     });
     if (!result.ok) return result;
     if (upgradable) {
-      writeSettings({ ...readSettings(), adminPasswordPin: hashCredential(pin) }, T.nowIso());
-      syncEngine.broadcastLocalChange();
+      mutate(() => writeSettings({ ...readSettings(), adminPasswordPin: hashCredential(pin) }));
     }
     return { ok: true, session: gate.startSession('admin') };
   });
@@ -317,9 +273,8 @@ function setupAuthHandlers() {
       return check.valid;
     });
     if (!result.ok) return { ok: false, error: check.error || 'answers', lockedMs: result.lockedMs };
-    writeSettings({ ...readSettings(), adminPasswordPin: hashCredential(newPin) }, T.nowIso());
-    syncEngine.broadcastLocalChange();
-    return { ok: true, settings: readSettings() };
+    mutate(() => writeSettings({ ...readSettings(), adminPasswordPin: hashCredential(newPin) }));
+    return { ok: true, settings: syncData.readSettingsForRenderer({ reveal: false }) };
   });
 
   // إنشاء مكتب: مسموح فقط إن لم يوجد مكتب على الجهاز، أو للمدير المسجّل.
@@ -333,7 +288,7 @@ function setupAuthHandlers() {
       secured.adminPasswordPin = hashCredential(secured.adminPasswordPin);
     }
     await wipe('before-create-office', { settings: true, keepSettingsKeys: ['machineId'] });
-    writeSettings(secured, T.nowIso());
+    writeSettings(secured);
     const session = gate.startSession('admin');
     syncEngine.setCode(secured.networkSyncCode || '');
     return { ok: true, session };
@@ -389,9 +344,8 @@ function setupIpcHandlers() {
   // واجهة عامة للحفظ والحذف الفردي (يستخدمها useAppState بدل استبدال الجدول كاملاً)
   handle('db:upsertRecord', (kind, row) => {
     const table = T.tableForKind(kind);
-    requireWrite(table, `upsert:${kind}`);
-    if (table === 'day_closings') return mutate(() => saveDayClosingRow(row));
-    return mutate(() => T.upsertRows(db, table, [row]));
+    requireWrite(table, `upsert:${kind}`, row);
+    return dataService.upsert(table, row);
   });
   handle('db:deleteRecord', (kind, id) => {
     gate.requireAdmin(`delete:${kind}`);
@@ -402,13 +356,12 @@ function setupIpcHandlers() {
   handle('db:importBackup', async (data) => {
     gate.requireAdmin('importBackup');
     if (!data || typeof data !== 'object') throw new Error('INVALID_BACKUP');
-    await backups.create('before-import');
+    if (!(await backups.create('before-import'))) throw new Error('BACKUP_FAILED');
     const kinds = ['employees', 'services', 'entries', 'expenses', 'dayClosings', 'attendance', 'settlements'];
     return mutate(() => {
       let changed = 0;
       if (data.settings && typeof data.settings === 'object') {
-        writeSettings(data.settings, T.nowIso());
-        changed++;
+        changed += writeSettings(keepRealSyncCode(data.settings));
       }
       for (const kind of kinds) {
         if (Array.isArray(data[kind])) changed += T.replaceTable(db, T.tableForKind(kind), data[kind], { enforceLock: false });
@@ -418,20 +371,19 @@ function setupIpcHandlers() {
   });
 
   // الإعدادات
-  handle('db:getSettings', () => readSettings());
+  // رمز المزامنة يكفي لنسخ كل بيانات المكتب من أي جهاز على الشبكة، فلا يُكشف إلا للمدير
+  // (أو قبل إنشاء أي مكتب). كان يظهر في نافذة الدخول لأي شخص أمام الجهاز.
+  handle('db:getSettings', () => syncData.readSettingsForRenderer({ reveal: !gate.officeExists() || gate.isAdmin() }));
 
   handle('db:saveSettings', (settingsObj) => {
-    let next = settingsObj;
+    let next = keepRealSyncCode(settingsObj);
     if (gate.officeExists() && !gate.isAdmin()) {
       const session = gate.current();
       if (!session) throw new ForbiddenError('saveSettings');
       // الموظف يغيّر تفضيلات العرض فقط؛ لا يمس رمز المدير أو رمز المزامنة أو بيانات المكتب
       next = gate.filterEmployeeSettings(settingsObj);
     }
-    writeSettings(next, T.nowIso());
-    syncEngine.setCode(next && next.networkSyncCode);
-    syncEngine.broadcastLocalChange();
-    return true;
+    return dataService.saveSettings(next);
   });
 
   // جلسة المصادقة: تُقرأ بعد التحقق من صلاحيتها، ولا تُكتب من الواجهة إلا للخروج
@@ -489,8 +441,11 @@ function setupIpcHandlers() {
     if (gate.officeExists() && !gate.isAdmin()) {
       return { ...syncEngine.getState(), join: { ok: false, error: 'forbidden' } };
     }
+    const previousCode = readSettings().networkSyncCode || '';
     const join = await syncEngine.beginJoin(code);
-    return { ...syncEngine.getState(), join };
+    // فشل الانضمام: العودة لرمز المكتب السابق حتى لا تُدمج بياناته في شبكة المكتب الآخر لاحقاً
+    if (!join.ok) syncEngine.abortJoin(previousCode);
+    return { ...syncEngine.getState(), code: join.ok ? syncEngine.getState().code : '', join };
   });
 
   // أمر الطباعة

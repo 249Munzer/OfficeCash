@@ -148,6 +148,35 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     loadSession();
   }, []);
 
+  // الجلسة تنتهي في العملية الرئيسية (12 ساعة للمدير، 24 للموظف، أو تعطيل الموظف/تغيّر المكتب عبر
+  // المزامنة)، بينما كانت الواجهة تبقى على شاشة المدير وكل حفظ يُرفض بلا تفسير. نتحقق دورياً وعند
+  // عودة التركيز للنافذة، ونخرج من الواجهة إن لم تعد الجلسة صالحة.
+  useEffect(() => {
+    if (!session || !desktopAuth()) return;
+    let cancelled = false;
+    const check = async () => {
+      try {
+        const current = await loadAuthSessionElectron();
+        if (!cancelled && !current) {
+          setSession(null);
+          setRole(null);
+          setActiveEmployeeId('');
+          if (showInfo) showInfo(makeT()('sessionExpired'), 5000);
+        }
+      } catch {
+        // خطأ مؤقت في IPC: نعيد المحاولة في الدورة التالية
+      }
+    };
+    const timer = setInterval(check, 60000);
+    const onFocus = () => void check();
+    window.addEventListener('focus', onFocus);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      window.removeEventListener('focus', onFocus);
+    };
+  }, [session, showInfo]);
+
   const selectActiveEmployee = useCallback((empId: string) => {
     setActiveEmployeeId(empId);
     if (typeof window !== 'undefined') {

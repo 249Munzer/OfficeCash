@@ -1,3 +1,4 @@
+import { newId } from '../lib/ids';
 import { useCallback } from 'react';
 import { Employee } from '../types';
 
@@ -23,7 +24,7 @@ export function useEmployees(
 ) {
   const handleAddEmployee = useCallback(async (empData: Omit<Employee, 'id' | 'createdAt'>) => {
     const newEmp: Employee = {
-      id: `emp-${Date.now()}`,
+      id: newId('emp'),
       ...empData,
       createdAt: new Date().toISOString(),
     };
