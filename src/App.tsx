@@ -166,6 +166,7 @@ function AppContent() {
 
   // تبويب الافتتاح لنافذة الدخول الموحّدة: عند طلب التبديل للإدارة من بوابة الموظف
   // نفتح مباشرة على تبويب المدير (نافذة واحدة فقط دون تركيب نوافذ فوق بعضها)
+  const [isNavOpen, setIsNavOpen] = useState(false);
   const [authModalInitialTab, setAuthModalInitialTab] = useState<'employee' | 'admin'>('employee');
   const openAuthModal = useCallback(
     (tab: 'employee' | 'admin') => {
@@ -459,10 +460,12 @@ function AppContent() {
         onSearchChange={setSearchQuery}
         notificationCount={notificationCount}
         onOpenNotifications={handleOpenNotifications}
+        hasSidebar={currentUserRole === 'admin'}
+        onOpenNav={() => setIsNavOpen(true)}
       />
 
       {/* Main Layout (Sidebar + Content Stage) */}
-      <div className="flex-1 min-h-0 max-w-7xl w-full mx-auto flex items-stretch bg-slate-50">
+      <div className="flex-1 min-h-0 w-full flex items-stretch bg-slate-50">
         {/* Navigation Sidebar (Only for Admin or when allowed) */}
         {currentUserRole === 'admin' && (
           <Sidebar
@@ -472,11 +475,13 @@ function AppContent() {
             todayExpensesCount={todayExpenses.length}
             settlementsPendingCount={pendingSettlementsCount}
             language={settings.language}
+            mobileOpen={isNavOpen}
+            onCloseMobile={() => setIsNavOpen(false)}
           />
         )}
 
         {/* View Stage Content */}
-        <main className="flex-1 min-h-0 p-4 sm:p-6 overflow-y-auto">
+        <main className="flex-1 min-w-0 min-h-0 p-4 sm:p-6 xl:px-8 overflow-y-auto">
           <Suspense
             fallback={
               <div className="space-y-6" role="status" aria-label={t('appLoading')} data-testid="view-skeleton">
@@ -572,6 +577,7 @@ function AppContent() {
               onAddService={handleAddService}
               onUpdateService={handleUpdateService}
               onDeleteService={handleDeleteService}
+              onUpdateSettings={handleUpdateSettings}
             />
           )}
 

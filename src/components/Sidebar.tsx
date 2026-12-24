@@ -36,6 +36,9 @@ interface SidebarProps {
   todayExpensesCount: number;
   settlementsPendingCount: number;
   language?: 'ar' | 'en';
+  /** على الشاشات الصغيرة: هل اللوحة المنزلقة مفتوحة */
+  mobileOpen?: boolean;
+  onCloseMobile?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -45,6 +48,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   todayExpensesCount,
   settlementsPendingCount,
   language = 'ar',
+  mobileOpen = false,
+  onCloseMobile,
 }) => {
   const t = makeT(language);
   const isEn = language === 'en';
@@ -54,7 +59,6 @@ export const Sidebar: React.FC<SidebarProps> = ({
     label: string;
     icon: React.ReactNode;
     badge?: number;
-    badgeColor?: string;
     hotkey?: string;
   }[] = [
     {
@@ -65,41 +69,36 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'fast_entry',
       label: t('navFastEntry'),
-      icon: <PlusCircle className="w-4 h-4 text-emerald-600" />,
+      icon: <PlusCircle className="w-4 h-4" />,
       hotkey: 'F2',
-      badgeColor: 'bg-emerald-100 text-emerald-800',
     },
     {
       id: 'employee_portal',
       label: t('navEmployeePortal'),
-      icon: <UserCheck className="w-4 h-4 text-blue-600" />,
-      badgeColor: 'bg-blue-100 text-blue-800',
+      icon: <UserCheck className="w-4 h-4" />,
     },
     {
       id: 'settlements',
       label: t('navSettlements'),
-      icon: <HandCoins className="w-4 h-4 text-emerald-600" />,
+      icon: <HandCoins className="w-4 h-4" />,
       badge: settlementsPendingCount,
-      badgeColor: 'bg-emerald-100 text-emerald-800',
     },
     {
       id: 'transactions',
       label: t('navTransactions'),
       icon: <Receipt className="w-4 h-4" />,
       badge: todayEntriesCount,
-      badgeColor: 'bg-emerald-100 text-emerald-800',
     },
     {
       id: 'expenses',
       label: t('navExpenses'),
       icon: <Wallet className="w-4 h-4" />,
       badge: todayExpensesCount,
-      badgeColor: 'bg-rose-100 text-rose-800',
     },
     {
       id: 'day_closing',
       label: t('navDayClosing'),
-      icon: <Lock className="w-4 h-4 text-blue-600" />,
+      icon: <Lock className="w-4 h-4" />,
     },
     {
       id: 'employees',
@@ -114,7 +113,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
     {
       id: 'reports',
       label: t('navReports'),
-      icon: <BarChart3 className="w-4 h-4 text-blue-600" />,
+      icon: <BarChart3 className="w-4 h-4" />,
     },
     {
       id: 'settings',
@@ -125,69 +124,98 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
   const ChevronIcon = isEn ? ChevronRight : ChevronLeft;
 
+  const go = (view: ViewMode) => {
+    onNavigate(view);
+    onCloseMobile?.();
+  };
+
+  /*
+   * Responsive rail:
+   *  - < md  : hidden off-canvas drawer (w-72), opened from the header menu button
+   *  - md..xl: icon-only rail (w-16); labels stay in the DOM as sr-only + title tooltip
+   *  - >= xl : full rail with labels (w-72)
+   */
+  const labelCls = 'md:sr-only xl:not-sr-only xl:whitespace-nowrap';
+
   return (
-    <aside className="no-print w-64 bg-white border-x border-slate-200 h-full flex flex-col shrink-0">
-      <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-2">
-        <nav className="space-y-1">
-          {menuItems.map((item) => {
-            const isActive = currentView === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => onNavigate(item.id)}
-                className={`w-full flex items-center justify-between px-4 py-3 rounded-xl text-xs font-medium transition-colors cursor-pointer ${
-                  isActive
-                    ? 'bg-blue-50 text-blue-700 font-bold'
-                    : 'text-slate-500 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <div className="flex items-center gap-3">
-                  <span className={isActive ? 'text-blue-600' : 'text-slate-400'}>
-                    {item.icon}
-                  </span>
-                  <span>{item.label}</span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {item.hotkey && (
-                    <kbd className="text-xs font-extrabold font-mono bg-amber-400 dark:bg-amber-400 text-amber-950 dark:text-slate-950 px-2 py-0.5 rounded-md border border-amber-500/80 shadow-xs">
-                      {item.hotkey}
-                    </kbd>
+    <>
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-40 bg-black/50 md:hidden no-print"
+          onClick={onCloseMobile}
+          aria-hidden="true"
+        />
+      )}
+      <aside
+        className={`oc-rail no-print flex flex-col shrink-0 h-full w-72 fixed inset-y-0 start-0 z-50 transition-transform duration-200 md:static md:z-auto md:w-16 xl:w-72 ${
+          mobileOpen ? 'translate-x-0' : 'max-md:rtl:translate-x-full max-md:ltr:-translate-x-full'
+        }`}
+      >
+        <div className="flex-1 min-h-0 overflow-y-auto px-3 md:px-2 xl:px-3 py-4">
+          <nav className="space-y-0.5">
+            {menuItems.map((item) => {
+              const isActive = currentView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => go(item.id)}
+                  title={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`oc-rail-item relative w-full flex items-center justify-between md:justify-center xl:justify-between gap-2 ps-4 pe-3 md:px-0 xl:ps-4 xl:pe-3 py-2.5 rounded-lg text-sm transition-colors cursor-pointer ${
+                    isActive ? 'is-active font-bold' : 'font-medium'
+                  }`}
+                >
+                  {isActive && (
+                    <span aria-hidden="true" className="absolute inset-y-2 start-0 w-1 rounded-full bg-[#c0a080]" />
                   )}
-                  {item.badge !== undefined && item.badge > 0 && (
-                    <span
-                      className={`text-xs px-2 py-0.5 rounded-full font-bold ${
-                        item.badgeColor || 'bg-slate-100 text-slate-700'
-                      }`}
-                    >
-                      {item.badge}
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span className="oc-rail-icon shrink-0 relative">
+                      {item.icon}
+                      {item.badge !== undefined && item.badge > 0 && (
+                        <span aria-hidden="true" className="hidden md:block xl:hidden absolute -top-1 -end-1 w-2 h-2 rounded-full bg-[#c0a080]" />
+                      )}
                     </span>
-                  )}
-                  {isActive && <ChevronIcon className="w-3.5 h-3.5 text-blue-600" />}
-                </div>
-              </button>
-            );
-          })}
-        </nav>
-      </div>
+                    <span className={`truncate ${labelCls}`}>{item.label}</span>
+                  </div>
 
-      {/* Quick Day Closing Action Button & Footer Info */}
-      <div className="shrink-0 p-4 border-t border-slate-100 space-y-3">
-        <button
-          onClick={() => onNavigate('day_closing')}
-          className="w-full py-3 bg-slate-800 hover:bg-slate-900 text-white rounded-xl font-bold text-xs shadow-xs transition-colors flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <Lock className="w-4 h-4 text-emerald-400" />
-          <span>{t('closeDailyAccounts')}</span>
-        </button>
-
-        <div className="pt-2 text-xs text-slate-400 flex items-center justify-between">
-          <span>{t('statusLocalConnected')}</span>
-          <span className="text-emerald-600 font-bold bg-emerald-50 px-2 py-0.5 rounded-full">
-            {t('offlineSafe')}
-          </span>
+                  <div className="flex md:hidden xl:flex items-center gap-1.5 shrink-0">
+                    {item.hotkey && (
+                      <kbd className="text-[11px] font-extrabold font-mono bg-amber-400 text-[#1c1b19] px-1.5 py-0.5 rounded-md">
+                        {item.hotkey}
+                      </kbd>
+                    )}
+                    {item.badge !== undefined && item.badge > 0 && (
+                      <span className="oc-rail-badge text-xs min-w-6 text-center px-1.5 py-0.5 rounded-full font-bold">
+                        {item.badge}
+                      </span>
+                    )}
+                    {isActive && <ChevronIcon className="w-3.5 h-3.5 text-[#c0a080]" />}
+                  </div>
+                </button>
+              );
+            })}
+          </nav>
         </div>
-      </div>
-    </aside>
+
+        {/* Quick Day Closing Action Button & Footer Info */}
+        <div className="shrink-0 p-4 md:p-2 xl:p-4 border-t border-white/10 space-y-3">
+          <button
+            onClick={() => go('day_closing')}
+            title={t('closeDailyAccounts')}
+            className="oc-gold-btn w-full py-3 rounded-xl font-bold text-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Lock className="w-4 h-4 shrink-0" />
+            <span className={labelCls}>{t('closeDailyAccounts')}</span>
+          </button>
+
+          <div className="oc-rail-muted text-xs flex md:hidden xl:flex items-center justify-between gap-2">
+            <span>{t('statusLocalConnected')}</span>
+            <span className="font-bold px-2 py-0.5 rounded-full bg-emerald-400/15 text-emerald-300">
+              {t('offlineSafe')}
+            </span>
+          </div>
+        </div>
+      </aside>
+    </>
   );
 };

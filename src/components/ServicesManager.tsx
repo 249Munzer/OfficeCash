@@ -10,7 +10,7 @@
  * @param {Function} props.onUpdateService - تعديل خدمة
  * @param {Function} props.onDeleteService - حذف خدمة
  */
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Briefcase,
   Plus,
@@ -18,6 +18,7 @@ import {
   Trash2,
   X,
   Search,
+  FolderTree,
 } from 'lucide-react';
 import { Service, FinancialEntry, OfficeSettings } from '../types';
 import { formatCurrency } from '../lib/formatters';
@@ -27,6 +28,14 @@ import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
 import { FieldCounter } from './FieldCounter';
+import { CategoryManagerModal } from './CategoryManagerModal';
+import {
+  CategoryGroup,
+  CustomCategory,
+  buildCategoryGroups,
+  groupOfCategory,
+  readCustomCategories,
+} from '../lib/categories';
 interface ServicesManagerProps {
   services: Service[];
   entries: FinancialEntry[];
@@ -34,7 +43,24 @@ interface ServicesManagerProps {
   onAddService: (service: Omit<Service, 'id' | 'createdAt'>) => void;
   onUpdateService: (service: Service) => void;
   onDeleteService: (id: string) => void;
+  /** حفظ الإعدادات (لإضافة أقسام خاصة بالمكتب) */
+  onUpdateSettings?: (settings: OfficeSettings) => Promise<void> | void;
 }
+
+/** قائمة منسدلة بالإدارات مجمّعة تحت وزاراتها */
+const CategoryOptions: React.FC<{ groups: CategoryGroup[] }> = ({ groups }) => (
+  <>
+    {groups.map((g) => (
+      <optgroup key={g.group} label={g.group}>
+        {g.items.map((c) => (
+          <option key={c} value={c}>
+            {c}
+          </option>
+        ))}
+      </optgroup>
+    ))}
+  </>
+);
 
 export const ServicesManager: React.FC<ServicesManagerProps> = ({
   services,
@@ -43,6 +69,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
   onAddService,
   onUpdateService,
   onDeleteService,
+  onUpdateSettings,
 }) => {
   const [showAddModal, setShowAddModal] = useState<boolean>(false);
   const [editingService, setEditingService] = useState<Service | null>(null);
@@ -54,16 +81,15 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>('all');
   const [search, setSearch] = useState<string>('');
 
-  const categories = [
-    'الجوازات',
-    'المرور',
-    'الترجمة',
-    'مكتب العمل',
-    'البلدية',
-    'العقود',
-    'التجارة',
-    'خدمات عامة',
-  ];
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const customCategories = useMemo(() => readCustomCategories(settings.customCategories), [settings.customCategories]);
+  const categoryGroups = useMemo(
+    () => buildCategoryGroups(customCategories, services.map((s) => s.category)),
+    [customCategories, services],
+  );
+  const saveCustomCategories = async (next: CustomCategory[]) => {
+    if (onUpdateSettings) await onUpdateSettings({ ...settings, customCategories: next });
+  };
 
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
@@ -128,14 +154,16 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
 
   // Filtered Services List
   const filteredServices = services.filter((srv) => {
-    if (selectedCategoryFilter !== 'all' && srv.category !== selectedCategoryFilter) {
+    const ministry = groupOfCategory(categoryGroups, srv.category);
+    if (selectedCategoryFilter !== 'all' && ministry !== selectedCategoryFilter) {
       return false;
     }
     if (search.trim()) {
       const q = search.toLowerCase();
       return (
         srv.name.toLowerCase().includes(q) ||
-        srv.category.toLowerCase().includes(q)
+        (srv.category || '').toLowerCase().includes(q) ||
+        ministry.toLowerCase().includes(q)
       );
     }
     return true;
@@ -155,13 +183,24 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
           </p>
         </div>
 
-        <button
-          onClick={() => setShowAddModal(true)}
-          className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 cursor-pointer transition-all active:scale-95"
-        >
-          <Plus className="w-4 h-4" />
-          <span>{t('addServiceBtn')}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onUpdateSettings && (
+            <button
+              onClick={() => setShowCategoryManager(true)}
+              className="bg-slate-100 hover:bg-slate-200 text-slate-800 px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 cursor-pointer transition-colors"
+            >
+              <FolderTree className="w-4 h-4" />
+              <span>{t('manageCategoriesBtn')}</span>
+            </button>
+          )}
+          <button
+            onClick={() => setShowAddModal(true)}
+            className="bg-blue-600 hover:bg-blue-500 text-white px-5 py-2.5 rounded-full text-xs font-bold flex items-center gap-2 cursor-pointer transition-all active:scale-95"
+          >
+            <Plus className="w-4 h-4" />
+            <span>{t('addServiceBtn')}</span>
+          </button>
+        </div>
       </div>
 
       {/* Filters Bar */}
@@ -188,8 +227,8 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
           >
             {t('allDepartments', { count: String(services.length) })}
           </button>
-          {categories.map((cat) => {
-            const count = services.filter((s) => s.category === cat).length;
+          {categoryGroups.map(({ group: cat }) => {
+            const count = services.filter((s) => groupOfCategory(categoryGroups, s.category) === cat).length;
             if (count === 0) return null;
             return (
               <button
@@ -235,9 +274,12 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                     </td>
                     <td className="px-5 py-3.5">
                       {srv.category ? (
-                        <span className="bg-blue-50 text-blue-700 border border-blue-200/60 px-3 py-0.5 rounded-full text-xs font-bold">
-                          {srv.category}
-                        </span>
+                        <div className="space-y-0.5">
+                          <span className="inline-block bg-blue-50 text-slate-900 border border-blue-200/60 px-3 py-0.5 rounded-full text-xs font-bold">
+                            {srv.category}
+                          </span>
+                          <span className="block text-xs text-slate-500">{groupOfCategory(categoryGroups, srv.category)}</span>
+                        </div>
                       ) : (
                         <span className="bg-amber-50 text-amber-700 border border-amber-200/60 px-3 py-0.5 rounded-full text-xs font-bold">
                           {t('serviceNoCategory')}
@@ -340,11 +382,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                   <option value="" disabled>
                     {t('serviceCategoryPlaceholder')}
                   </option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  <CategoryOptions groups={categoryGroups} />
                 </select>
               </div>
 
@@ -422,11 +460,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                   <option value="" disabled>
                     {t('serviceCategoryPlaceholder')}
                   </option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
-                    </option>
-                  ))}
+                  <CategoryOptions groups={categoryGroups} />
                 </select>
               </div>
 
@@ -481,6 +515,16 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
             </form>
           </div>
         </div>
+      )}
+
+      {showCategoryManager && (
+        <CategoryManagerModal
+          custom={customCategories}
+          services={services}
+          language={settings.language}
+          onSave={saveCustomCategories}
+          onClose={() => setShowCategoryManager(false)}
+        />
       )}
     </div>
   );

@@ -164,3 +164,36 @@ describe('EmployeePortal personal totals', () => {
     expect(cardAmount(ar.cardTransfersCollected)).toBe(0);
   });
 });
+
+describe('EmployeePortal ad-hoc entry (no service chosen)', () => {
+  it('records "معاملة مستحدثة" when the employee types an amount without picking a service', async () => {
+    const { fireEvent } = await import('@testing-library/react');
+    const onAddEntry = vi.fn();
+    render(
+      <ToastProvider>
+        <EmployeePortal
+          activeEmployee={ahmed}
+          employees={[ahmed]}
+          entries={[]}
+          settings={settings}
+          {...noProps}
+          services={[]}
+          onAddEntry={onAddEntry}
+        />
+        <ToastContainer />
+      </ToastProvider>
+    );
+    expect(screen.getByText(ar.noServicesYet)).toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('0.00'), { target: { value: '50' } });
+    fireEvent.change(screen.getByPlaceholderText(ar.portalStatementPlaceholder), { target: { value: 'نسختين CV' } });
+    fireEvent.submit(screen.getByPlaceholderText('0.00').closest('form')!);
+    expect(onAddEntry).toHaveBeenCalledTimes(1);
+    expect(onAddEntry.mock.calls[0][0]).toMatchObject({
+      serviceId: 'ad-hoc',
+      serviceName: ar.feUntitledService,
+      amount: 50,
+      statement: 'نسختين CV',
+      employeeId: 'emp-1',
+    });
+  });
+});
