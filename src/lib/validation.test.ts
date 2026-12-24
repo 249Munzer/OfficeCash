@@ -26,6 +26,11 @@ describe('validation', () => {
       expect(validateAmount('abc')).toEqual({ isValid: false, code: 'nan' });
     });
 
+    it('rejects partially numeric and empty strings', () => {
+      expect(validateAmount('12abc').code).toBe('nan');
+      expect(validateAmount('   ').code).toBe('nan');
+    });
+
     it('rejects zero and negative values', () => {
       expect(validateAmount(0).code).toBe('zeroOrNegative');
       expect(validateAmount(-5).code).toBe('zeroOrNegative');

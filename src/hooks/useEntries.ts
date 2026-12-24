@@ -1,3 +1,4 @@
+import { newId } from '../lib/ids';
 import { useCallback } from 'react';
 import { FinancialEntry, PaymentMethod } from '../types';
 import { getTodayDateString, getCurrentTimeString } from '../lib/formatters';
@@ -33,7 +34,7 @@ export function useEntries(
     notes?: string;
   }) => {
     const newEntry: FinancialEntry = {
-      id: `ent-${Date.now()}`,
+      id: newId('ent'),
       date: getTodayDateString(),
       time: getCurrentTimeString(),
       ...data,

@@ -262,9 +262,19 @@ function AppContent() {
 
   const handleLoginAsAdminWrapper = useCallback(async (adminPin: string): Promise<boolean> => {
     const ok = await loginAsAdmin(adminPin, settings || undefined);
-    if (ok) setCurrentView('dashboard');
+    if (ok) {
+      setCurrentView('dashboard');
+      // الإعدادات المحمّلة قبل الدخول تحمل رمز المزامنة مخفياً؛ نعيد تحميلها لتظهر للمدير
+      await reloadAll();
+    }
     return ok;
-  }, [loginAsAdmin, settings, setCurrentView]);
+  }, [loginAsAdmin, settings, setCurrentView, reloadAll]);
+
+  // الخروج ثم إعادة تحميل الإعدادات حتى لا يبقى رمز المزامنة الحقيقي في ذاكرة الواجهة
+  const handleLogoutAndReload = useCallback(async () => {
+    await handleLogout();
+    await reloadAll();
+  }, [handleLogout, reloadAll]);
 
   // التحقق من أسئلة الأمان قبل تعيين رمز مدير جديد (يُستخدم من مودال الاسترداد)
   const handleVerifySecurityAnswers = useCallback(
@@ -287,10 +297,15 @@ function AppContent() {
     [resetAdminPin, settings, reloadAll]
   );
 
-  // التحقق من الرمز السري لموظف (يُستخدم قبل تبديل الحساب من بوابة الموظف)
+  // التحقق من الرمز السري لموظف (يُستخدم قبل تبديل الحساب من بوابة الموظف).
+  // عند تبديل موظف لموظف آخر نُنشئ جلسة فعلية للموظف الجديد: سابقاً كانت الجلسة تبقى للأول
+  // فيسجّل معاملات وتصفيات باسم الثاني، والعملية الرئيسية الآن ترفض ذلك.
   const handleVerifyEmployeePin = useCallback(async (employeeId: string, pin: string): Promise<boolean> => {
+    if (currentUserRole === 'employee') {
+      return loginAsEmployee(employeeId, pin, employees, settings || undefined);
+    }
     return verifyEmployeePin(employeeId, pin, employees);
-  }, [verifyEmployeePin, employees]);
+  }, [verifyEmployeePin, loginAsEmployee, currentUserRole, employees, settings]);
 
   const handleNavigateWithGuard = (view: ViewMode) => {
     // If employee is logged in and trying to enter restricted Admin pages, require Admin auth
@@ -326,7 +341,12 @@ function AppContent() {
         if (result.join && !result.join.ok) {
           return {
             ok: false,
-            error: result.join.error === 'forbidden' ? t('lpErrLanJoinForbidden') : t('lpErrLanJoinFailed'),
+            error:
+              result.join.error === 'forbidden'
+                ? t('lpErrLanJoinForbidden')
+                : result.join.error === 'backup-failed'
+                  ? t('lpErrLanJoinBackup')
+                  : t('lpErrLanJoinFailed'),
           };
         }
       } catch (err) {
@@ -617,7 +637,7 @@ function AppContent() {
                   setCurrentView('dashboard');
                 }
               }}
-              onLogout={handleLogout}
+              onLogout={handleLogoutAndReload}
             />
           )}
 
@@ -634,7 +654,7 @@ function AppContent() {
             <SettingsManager
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
-              onLogout={handleLogout}
+              onLogout={handleLogoutAndReload}
               onClearData={async () => {
                 await clearAllData();
                 await reloadAll();

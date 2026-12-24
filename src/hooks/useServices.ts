@@ -1,3 +1,4 @@
+import { newId } from '../lib/ids';
 import { useCallback } from 'react';
 import { Service } from '../types';
 
@@ -23,7 +24,7 @@ export function useServices(
 ) {
   const handleAddService = useCallback(async (srvData: Omit<Service, 'id' | 'createdAt'>) => {
     const newSrv: Service = {
-      id: `srv-${Date.now()}`,
+      id: newId('srv'),
       ...srvData,
       createdAt: new Date().toISOString(),
     };

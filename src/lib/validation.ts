@@ -38,9 +38,10 @@ export interface ValidationResult {
  * التحقق من المبلغ (يجب أن يكون رقماً موجباً أكبر من صفر)
  */
 export function validateAmount(amount: number | string): ValidationResult {
-  const num = typeof amount === 'string' ? parseFloat(amount) : amount;
+  // Number() وليس parseFloat(): parseFloat('12abc') = 12 كان يقبل مدخلات تالفة
+  const num = typeof amount === 'string' ? (amount.trim() === '' ? NaN : Number(amount.trim())) : amount;
 
-  if (isNaN(num)) {
+  if (typeof num !== 'number' || isNaN(num)) {
     return { isValid: false, code: 'nan' };
   }
 

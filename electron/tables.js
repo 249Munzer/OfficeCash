@@ -78,6 +78,92 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+// إزاحة ساعة لكل قاعدة (للاختبارات فقط: محاكاة جهاز ساعته متقدمة أو متأخرة)
+const clockOffsets = new WeakMap();
+function setClockOffset(db, ms) {
+  clockOffsets.set(db, ms);
+}
+function wallClockMs(db) {
+  return Date.now() + (clockOffsets.get(db) || 0);
+}
+
+// ==================== الساعة المنطقية الهجينة (HLC مبسّطة) ====================
+// المشكلة: updatedAt كان ساعة الجهاز فقط، فجهاز ساعته متأخرة يخسر دائماً حتى لو عدّل بعد أن رأى
+// النسخة الأحدث، وجهازان يكتبان في نفس الملّي ثانية لا يتقاربان أبداً.
+// الحل: كل كتابة محلية تأخذ max(ساعة الجهاز، آخر طابع رآه الجهاز + 1ms)، وكل دمج يرفع "آخر طابع".
+// الحد الأقصى للتقدّم بسبب جهاز ساعته متقدمة جداً: يوم واحد (لا نجرّ كل المكتب لسنة قادمة).
+const MAX_CLOCK_LEAD_MS = 24 * 60 * 60 * 1000;
+const lastStamps = new WeakMap();
+
+function parseMs(iso) {
+  const ms = Date.parse(iso);
+  return Number.isFinite(ms) ? ms : 0;
+}
+
+function initialLastStamp(db) {
+  let max = 0;
+  try {
+    for (const table of Object.keys(TABLES)) {
+      const row = db.prepare(`SELECT MAX(updatedAt) AS m FROM ${table}`).get();
+      if (row && row.m) max = Math.max(max, parseMs(row.m));
+    }
+    const t = db.prepare('SELECT MAX(deletedAt) AS m FROM sync_tombstones').get();
+    if (t && t.m) max = Math.max(max, parseMs(t.m));
+  } catch {
+    // جداول غير موجودة بعد
+  }
+  return max;
+}
+
+/** تسجيل طابع وارد من جهاز آخر حتى تكون كتاباتنا التالية أحدث منه. */
+function observeStamp(db, iso) {
+  if (!iso) return;
+  const ms = Math.min(parseMs(iso), wallClockMs(db) + MAX_CLOCK_LEAD_MS);
+  const cur = lastStamps.has(db) ? lastStamps.get(db) : initialLastStamp(db);
+  if (ms > cur) lastStamps.set(db, ms);
+  else if (!lastStamps.has(db)) lastStamps.set(db, cur);
+}
+
+/** طابع زمني لكتابة محلية على هذه القاعدة (متزايد دائماً، وأحدث من كل ما رآه الجهاز). */
+function stampFor(db) {
+  const prev = lastStamps.has(db) ? lastStamps.get(db) : initialLastStamp(db);
+  const next = Math.max(wallClockMs(db), prev + 1);
+  lastStamps.set(db, next);
+  return new Date(next).toISOString();
+}
+
+// ==================== جمع التغييرات المحلية (للبث التفاضلي) ====================
+const collectors = new WeakMap();
+
+function beginCollect(db) {
+  const c = { rows: new Map(), tombstones: new Map(), settings: false };
+  collectors.set(db, c);
+  return c;
+}
+
+function endCollect(db) {
+  const c = collectors.get(db) || null;
+  collectors.delete(db);
+  return c;
+}
+
+function noteRow(db, table, id) {
+  const c = collectors.get(db);
+  if (!c) return;
+  if (!c.rows.has(table)) c.rows.set(table, new Set());
+  c.rows.get(table).add(id);
+}
+
+function noteTombstone(db, table, id) {
+  const c = collectors.get(db);
+  if (c) c.tombstones.set(`${table}\u0000${id}`, { table, id });
+}
+
+function noteSettings(db) {
+  const c = collectors.get(db);
+  if (c) c.settings = true;
+}
+
 function spec(table) {
   const s = TABLES[table];
   if (!s) throw new Error(`Unknown table: ${table}`);
@@ -228,11 +314,13 @@ function upsertRows(db, table, objects, { enforceLock = true } = {}) {
     pending.push({ before: existing, after: row });
   }
   if (enforceLock) assertDatesOpen(db, table, pending);
-  const stamp = nowIso();
+  if (pending.length === 0) return 0;
+  const stamp = stampFor(db);
   for (const { after } of pending) {
     after.updatedAt = stamp;
     stmt.run(after);
     clearTomb.run(table, after.id);
+    noteRow(db, table, after.id);
   }
   return pending.length;
 }
@@ -243,10 +331,12 @@ function deleteRows(db, table, ids, { enforceLock = true } = {}) {
   if (enforceLock) assertDatesOpen(db, table, existing.map((before) => ({ before })));
   const del = db.prepare(`DELETE FROM ${table} WHERE id = ?`);
   const tomb = db.prepare('INSERT OR REPLACE INTO sync_tombstones (tableName, id, deletedAt) VALUES (?, ?, ?)');
-  const stamp = nowIso();
+  if (existing.length === 0) return 0;
+  const stamp = stampFor(db);
   for (const row of existing) {
     del.run(row.id);
     tomb.run(table, row.id, stamp);
+    noteTombstone(db, table, row.id);
   }
   return existing.length;
 }
@@ -281,8 +371,78 @@ function takeTablesSnapshot(db) {
   return { tables, tombstones: listTombstones(db) };
 }
 
+/** لقطة جزئية بالصفوف وعلامات الحذف التي جمعها beginCollect/endCollect فقط (بث تفاضلي). */
+function takeTablesDelta(db, collected) {
+  const tables = {};
+  const tombstones = [];
+  if (!collected) return { tables, tombstones };
+  for (const [table, ids] of collected.rows) {
+    const cols = spec(table).fields.join(', ');
+    const stmt = db.prepare(`SELECT ${cols} FROM ${table} WHERE id = ?`);
+    const rows = [];
+    for (const id of ids) {
+      const r = stmt.get(id);
+      if (r) rows.push(r);
+    }
+    if (rows.length) tables[table] = rows;
+  }
+  const getTomb = db.prepare('SELECT tableName, id, deletedAt FROM sync_tombstones WHERE tableName = ? AND id = ?');
+  for (const { table, id } of collected.tombstones.values()) {
+    const t = getTomb.get(table, id);
+    if (t) tombstones.push(t);
+  }
+  return { tables, tombstones };
+}
+
+// ==================== حل التعارضات ====================
+
+/** تمثيل ثابت لمحتوى الصف (بدون updatedAt) لكسر التعادل بشكل حتمي على كل الأجهزة. */
+function canonical(table, row) {
+  return JSON.stringify(spec(table).fields.filter((f) => f !== 'updatedAt').map((f) => (row[f] === undefined ? null : row[f])));
+}
+
+/** هل الصف a أحدث من b؟ (عند تساوي الطابع: المحتوى الأكبر معجمياً يفوز — نفس القرار على كل جهاز) */
+function newerThan(table, a, b) {
+  const x = a.updatedAt || '';
+  const y = b.updatedAt || '';
+  if (x !== y) return x > y;
+  return canonical(table, a) > canonical(table, b);
+}
+
+const SETTLEMENT_RANK = { pending: 0, confirmed: 1, paid: 2 };
+
 /**
- * دمج لقطة واردة: الصف الأحدث (updatedAt) يفوز، وعلامة الحذف تفوز على أي صف أقدم منها.
+ * التصفيات: الصرف (paid) وتأكيد الاستلام (confirmed) قد يحدثان على جهازين مختلفين في نفس الوقت.
+ * الدمج بالأحدث فقط كان يعيد تصفية مدفوعة إلى "مؤكَّدة" فتظهر غير مدفوعة (خطر صرف مزدوج).
+ * هنا: الحقول العامة بالأحدث، والحالة = الأعلى رتبة، وطوابع التأكيد = اتحاد الطرفين.
+ */
+function mergeSettlement(table, local, incoming) {
+  const base = newerThan(table, incoming, local) ? incoming : local;
+  const other = base === incoming ? local : incoming;
+  const merged = { ...base };
+  const rb = SETTLEMENT_RANK[base.status] ?? 0;
+  const ro = SETTLEMENT_RANK[other.status] ?? 0;
+  if (ro > rb) merged.status = other.status;
+  merged.adminConfirmedAt = base.adminConfirmedAt || other.adminConfirmedAt || null;
+  merged.employeeConfirmedAt = base.employeeConfirmedAt || other.employeeConfirmedAt || null;
+  merged.updatedAt = (local.updatedAt || '') > (incoming.updatedAt || '') ? local.updatedAt : incoming.updatedAt;
+  return merged;
+}
+
+/** يعيد الصف الذي يجب حفظه محلياً، أو null للإبقاء على الصف المحلي كما هو. */
+function resolveRow(table, local, incoming) {
+  if (!local) return incoming;
+  if (sameValues(table, local, incoming)) return null;
+  if (table === 'settlements') {
+    const merged = mergeSettlement(table, local, incoming);
+    return sameValues(table, merged, local) && merged.updatedAt === local.updatedAt ? null : merged;
+  }
+  return newerThan(table, incoming, local) ? incoming : null;
+}
+
+/**
+ * دمج لقطة واردة (كاملة أو جزئية): الأحدث يفوز لكل صف مع كسر تعادل حتمي،
+ * وعلامة الحذف تفوز على أي صف أقدم منها أو مساوٍ لها.
  * @returns {number} عدد التغييرات المطبَّقة
  */
 function mergeTablesSnapshot(db, snap) {
@@ -295,6 +455,7 @@ function mergeTablesSnapshot(db, snap) {
   // علامات الحذف أولاً
   for (const t of Array.isArray(snap.tombstones) ? snap.tombstones : []) {
     if (!t || !TABLES[t.tableName] || typeof t.id !== 'string' || typeof t.deletedAt !== 'string') continue;
+    observeStamp(db, t.deletedAt);
     const local = getRow(db, t.tableName, t.id);
     const known = getTomb.get(t.tableName, t.id);
     if (local && (local.updatedAt || '') <= t.deletedAt) {
@@ -302,7 +463,10 @@ function mergeTablesSnapshot(db, snap) {
       changes++;
     }
     if (!local || (local.updatedAt || '') <= t.deletedAt) {
-      if (!known || known.deletedAt < t.deletedAt) putTomb.run(t.tableName, t.id, t.deletedAt);
+      if (!known || known.deletedAt < t.deletedAt) {
+        putTomb.run(t.tableName, t.id, t.deletedAt);
+        noteTombstone(db, t.tableName, t.id);
+      }
     }
   }
 
@@ -314,16 +478,44 @@ function mergeTablesSnapshot(db, snap) {
       if (!raw || typeof raw.id !== 'string') continue;
       const row = pickFields(table, raw);
       const incomingAt = row.updatedAt || '';
+      observeStamp(db, incomingAt);
       const tomb = getTomb.get(table, row.id);
       if (tomb && tomb.deletedAt >= incomingAt) continue;
       const local = getRow(db, table, row.id);
-      if (local && (local.updatedAt || '') >= incomingAt) continue;
-      stmt.run(row);
+      const next = resolveRow(table, local, row);
+      if (!next) continue;
+      if (table === 'day_closings' && !resolveClosingDate(db, next, putTomb)) continue;
+      stmt.run(next);
       if (tomb) clearTomb.run(table, row.id);
+      noteRow(db, table, row.id);
       changes++;
     }
   }
   return changes;
+}
+
+/**
+ * إقفال واحد لكل تاريخ: جهازان قد يُقفلان نفس اليوم بمعرّفين مختلفين وهما غير متصلين.
+ * سابقاً كان INSERT OR REPLACE يحذف الإقفال الآخر بصمت (بلا علامة حذف) فيتبادل الجهازان
+ * الإقفالين إلى الأبد. هنا نختار فائزاً حتمياً ونكتب علامة حذف للخاسر فتتفق كل الأجهزة.
+ * @returns {boolean} true إذا كان يجب حفظ الصف الوارد
+ */
+function resolveClosingDate(db, incoming, putTomb) {
+  const others = db.prepare('SELECT * FROM day_closings WHERE date = ? AND id != ?').all(incoming.date, incoming.id);
+  for (const o of others) {
+    const incomingWins = (incoming.updatedAt || '') !== (o.updatedAt || '') ? (incoming.updatedAt || '') > (o.updatedAt || '') : incoming.id > o.id;
+    if (incomingWins) {
+      db.prepare('DELETE FROM day_closings WHERE id = ?').run(o.id);
+      const at = (o.updatedAt || '') > (incoming.updatedAt || '') ? o.updatedAt : incoming.updatedAt;
+      putTomb.run('day_closings', o.id, at || nowIso());
+      noteTombstone(db, 'day_closings', o.id);
+    } else {
+      putTomb.run('day_closings', incoming.id, o.updatedAt || incoming.updatedAt || nowIso());
+      noteTombstone(db, 'day_closings', incoming.id);
+      return false;
+    }
+  }
+  return true;
 }
 
 /** تبنّي لقطة بالكامل (عند الانضمام لشبكة مكتب قائمة). */
@@ -334,7 +526,12 @@ function adoptTablesSnapshot(db, snap) {
     const rows = snap.tables[table];
     if (!Array.isArray(rows)) continue;
     const stmt = insertStmt(db, table);
-    for (const raw of rows) if (raw && typeof raw.id === 'string') stmt.run(pickFields(table, raw));
+    for (const raw of rows) {
+      if (!raw || typeof raw.id !== 'string') continue;
+      const row = pickFields(table, raw);
+      observeStamp(db, row.updatedAt);
+      stmt.run(row);
+    }
   }
   const putTomb = db.prepare('INSERT OR REPLACE INTO sync_tombstones (tableName, id, deletedAt) VALUES (?, ?, ?)');
   for (const t of Array.isArray(snap.tombstones) ? snap.tombstones : []) {
@@ -347,6 +544,14 @@ module.exports = {
   TABLE_NAMES,
   DayClosedError,
   nowIso,
+  stampFor,
+  observeStamp,
+  setClockOffset,
+  beginCollect,
+  endCollect,
+  noteSettings,
+  takeTablesDelta,
+  resolveRow,
   tableForKind,
   encodeRow,
   decodeRow,

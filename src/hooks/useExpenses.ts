@@ -1,3 +1,4 @@
+import { newId } from '../lib/ids';
 import { useCallback } from 'react';
 import { Expense } from '../types';
 
@@ -21,7 +22,7 @@ export function useExpenses(
 ) {
   const handleAddExpense = useCallback(async (expenseData: Omit<Expense, 'id' | 'createdAt'>) => {
     const newExpense: Expense = {
-      id: `exp-${Date.now()}`,
+      id: newId('exp'),
       ...expenseData,
       createdAt: new Date().toISOString(),
     };

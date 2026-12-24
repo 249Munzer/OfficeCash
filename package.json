@@ -15,6 +15,11 @@
     "lint": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:sync": "cross-env ELECTRON_RUN_AS_NODE=1 electron --test --test-concurrency=1 electron/test/security.test.js electron/test/sync.test.js electron/test/digest.test.js",
+    "test:load": "cross-env ELECTRON_RUN_AS_NODE=1 electron electron/test/load.js",
+    "test:load-mp": "cross-env ELECTRON_RUN_AS_NODE=1 electron electron/test/load-mp.js",
+    "test:e2e": "npm run build && node electron/test/e2e-ipc.js",
+    "test:all": "npm run lint && npm test && npm run test:sync",
     "electron:dev": "concurrently \"cross-env NODE_ENV=development vite --port=3000 --strictPort\" \"wait-on http://localhost:3000 && electron .\"",
     "electron:build": "npm run build && electron-builder",
     "postinstall": "electron-builder install-app-deps"
@@ -36,7 +41,8 @@
     },
     "files": [
       "dist/**/*",
-      "electron/**/*"
+      "electron/**/*",
+      "!electron/test/**"
     ],
     "win": {
       "target": [

@@ -143,6 +143,21 @@ interface EmployeesManagerProps {
   onDeleteEmployee: (id: string) => void;
 }
 
+/**
+ * اسم مستخدم صالح تلقائياً عند تركه فارغاً. سابقاً كان يُؤخذ من أول كلمة في الاسم (مثل «أحمد»)
+ * فيخالف قاعدة الأحرف اللاتينية، ويصبح حفظ أي تعديل على هذا الموظف مستحيلاً لاحقاً.
+ */
+export function suggestUsername(name: string, taken: Set<string>): string {
+  const latin = name.trim().split(/\s+/)[0]?.toLowerCase().replace(/[^a-z0-9_]/g, '') ?? '';
+  const base = latin.length >= 3 ? latin.slice(0, 16) : 'emp';
+  if (!taken.has(base) && base !== 'emp') return base;
+  for (let i = 1; i < 10000; i++) {
+    const candidate = `${base}${i}`;
+    if (!taken.has(candidate)) return candidate;
+  }
+  return `${base}${Date.now().toString().slice(-6)}`;
+}
+
 export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   employees,
   entries,
@@ -232,10 +247,15 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       showError(validationMessage(nameResult.code, t));
       return;
     }
+    const takenUsernames = new Set(employees.map((emp) => (emp.username || '').toLowerCase()));
     if (username.trim()) {
       const userResult = validateUsername(username.trim().toLowerCase());
       if (!userResult.isValid) {
         showError(validationMessage(userResult.code, t));
+        return;
+      }
+      if (takenUsernames.has(username.trim().toLowerCase())) {
+        showError(t('valErrUsernameTaken'));
         return;
       }
     }
@@ -252,7 +272,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
 
     onAddEmployee({
       name: name.trim(),
-      username: username.trim().toLowerCase() || name.trim().split(' ')[0].toLowerCase(),
+      username: username.trim().toLowerCase() || suggestUsername(name, takenUsernames),
       passwordPin: passwordPin.trim(),
       color,
       isActive: true,
@@ -279,10 +299,18 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       showError(validationMessage(nameResult.code, t));
       return;
     }
-    if (editingEmployee.username.trim()) {
-      const userResult = validateUsername(editingEmployee.username.trim().toLowerCase());
+    const original = employees.find((emp) => emp.id === editingEmployee.id);
+    const editedUsername = editingEmployee.username.trim().toLowerCase();
+    // اسم مستخدم قديم غير مطابق للقواعد (مولَّد من اسم عربي في إصدارات سابقة) لا يمنع حفظ بقية التعديلات
+    const usernameChanged = editedUsername !== (original?.username || '').toLowerCase();
+    if (editedUsername && usernameChanged) {
+      const userResult = validateUsername(editedUsername);
       if (!userResult.isValid) {
         showError(validationMessage(userResult.code, t));
+        return;
+      }
+      if (employees.some((emp) => emp.id !== editingEmployee.id && (emp.username || '').toLowerCase() === editedUsername)) {
+        showError(t('valErrUsernameTaken'));
         return;
       }
     }
