@@ -26,6 +26,7 @@ import {
   Search,
   CheckCircle2,
   Bell,
+  Menu,
 } from 'lucide-react';
 import { OfficeSettings, ViewMode } from '../types';
 import { formatCurrency, uiLocale } from '../lib/formatters';
@@ -44,6 +45,10 @@ interface HeaderProps {
   onSearchChange: (query: string) => void;
   notificationCount?: number;
   onOpenNotifications?: () => void;
+  /** يحاذي كتلة الشعار مع عرض الشريط الجانبي حين يكون ظاهراً */
+  hasSidebar?: boolean;
+  /** يفتح القائمة الجانبية المنزلقة على الشاشات الصغيرة */
+  onOpenNav?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -58,6 +63,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchChange,
   notificationCount = 0,
   onOpenNotifications,
+  hasSidebar = false,
+  onOpenNav,
 }) => {
   const [timeStr, setTimeStr] = useState<string>('');
   const t = makeT(settings.language);
@@ -112,28 +119,45 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="no-print bg-white border-b border-slate-200 text-slate-800 sticky top-0 z-30">
-      <div className="max-w-7xl mx-auto px-6 py-3.5">
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-          {/* Right Section: Office Branding & Page Title */}
-          <div className="flex items-center gap-3 min-w-0 md:max-w-[34%]">
-            <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
-              <AppLogo size={36} className="text-blue-600 dark:text-white" />
-            </div>
-            <div className="min-w-0">
-              <h1
-                className="text-lg font-extrabold text-blue-600 dark:text-white tracking-tight truncate"
-                title={settings.officeName}
-              >
-                {settings.officeName}
-              </h1>
-              <p className="text-xs text-slate-400 font-medium truncate">
-                {getViewTitle(currentView)}
-              </p>
-            </div>
+      <div className="flex flex-col md:flex-row md:items-stretch">
+        {/* Brand block: same width and charcoal surface as the sidebar rail */}
+        <div
+          className={`oc-rail flex items-center gap-3 min-w-0 px-5 py-3.5 ${
+            hasSidebar
+              ? 'md:w-16 md:shrink-0 md:px-0 md:justify-center xl:w-72 xl:px-5 xl:justify-start'
+              : 'md:max-w-[34%]'
+          }`}
+        >
+          {hasSidebar && onOpenNav && (
+            <button
+              type="button"
+              onClick={onOpenNav}
+              className="md:hidden w-9 h-9 -ms-1 flex items-center justify-center rounded-lg text-[#e4ddd0] hover:bg-white/10 cursor-pointer"
+              aria-label={t('openMenu')}
+              title={t('openMenu')}
+            >
+              <Menu className="w-5 h-5" />
+            </button>
+          )}
+          <div className="w-9 h-9 rounded-xl flex items-center justify-center shrink-0 overflow-hidden">
+            <AppLogo size={36} className="text-[#c0a080]" />
           </div>
+          <div className={`min-w-0 ${hasSidebar ? 'md:hidden xl:block' : ''}`}>
+            <h1
+              className="oc-rail-title text-lg font-extrabold tracking-tight truncate"
+              title={settings.officeName}
+            >
+              {settings.officeName}
+            </h1>
+            <p className="oc-rail-muted text-xs font-medium truncate">
+              {getViewTitle(currentView)}
+            </p>
+          </div>
+        </div>
 
+        <div className="flex-1 min-w-0 flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3">
           {/* Center Section: Search Bar */}
-          <div className="relative flex-1 min-w-[12rem] max-w-md mx-2">
+          <div className="relative flex-1 min-w-[12rem] max-w-md">
             <div className="absolute inset-y-0 right-0 pr-3.5 flex items-center pointer-events-none text-slate-400">
               <Search className="w-4 h-4" />
             </div>

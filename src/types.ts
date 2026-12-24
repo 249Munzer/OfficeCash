@@ -148,6 +148,8 @@ export interface OfficeSettings {
   theme?: 'light' | 'dark';
   language?: 'ar' | 'en';
   securityQuestions?: SecurityQuestionAnswer[];
+  /** أقسام خدمات أضافها المكتب (تُزامن مع الأجهزة) */
+  customCategories?: { group: string; name: string }[];
 }
 
 export interface AuthSession {

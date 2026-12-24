@@ -31,7 +31,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
         duration: duration ?? 4000,
       };
 
-      setToasts((prev) => [...prev, newToast]);
+      // نفس الرسالة الظاهرة حالياً لا تُكرر (ضغطتان سريعتان على زر الحفظ مثلاً)
+      setToasts((prev) =>
+        prev.some((x) => x.type === type && x.message === message) ? prev : [...prev, newToast]
+      );
 
       // Auto-remove after duration
       if (newToast.duration && newToast.duration > 0) {

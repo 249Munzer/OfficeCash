@@ -175,6 +175,11 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
 
   // Handle selecting a service card
   const handleSelectService = (srv: Service) => {
+    // الضغط مرة ثانية على الخدمة المختارة يلغي الاختيار (تُسجَّل عندها معاملة مستحدثة)
+    if (selectedServiceId === srv.id) {
+      setSelectedServiceId('');
+      return;
+    }
     setSelectedServiceId(srv.id);
     setAmount(srv.defaultPrice.toString());
   };
@@ -266,11 +271,9 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
       return;
     }
 
+    // الخدمة اختيارية كما في نافذة التسجيل السريع (F2): بدونها تُسجَّل «معاملة مستحدثة»
     const srv = services.find((s) => s.id === selectedServiceId);
-    if (!srv) {
-      showError(t('alertChooseService'));
-      return;
-    }
+    const serviceName = srv ? srv.name : t('feUntitledService');
 
     const amountResult = validateAmount(amount);
     if (!amountResult.isValid) {
@@ -282,8 +285,8 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
     onAddEntry({
       employeeId: activeEmployee.id,
       employeeName: activeEmployee.name,
-      serviceId: srv.id,
-      serviceName: srv.name,
+      serviceId: srv ? srv.id : 'ad-hoc',
+      serviceName,
       amount: numAmount,
       paymentMethod,
       statement: statement.trim() || undefined,
@@ -298,7 +301,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
 
     showSuccess(
       t('entrySavedToast', {
-        name: srv.name,
+        name: serviceName,
         amount: formatCurrency(numAmount, settings.currency, lang),
       })
     );
@@ -548,6 +551,14 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
             {/* Quick Service Selector Grid */}
             <div className="space-y-2">
               <label className="text-xs font-bold text-slate-700 dark:text-slate-200 block">{t('chooseService')}</label>
+              {activeServices.length > 0 && (
+                <p className="text-xs text-slate-500">{t('portalAdHocHint')}</p>
+              )}
+              {activeServices.length === 0 && (
+                <p className="text-xs font-medium text-slate-700 bg-slate-50 border border-dashed border-slate-300 rounded-xl px-4 py-3">
+                  {t('noServicesYet')}
+                </p>
+              )}
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 max-h-56 overflow-y-auto p-1">
                 {activeServices.map((srv) => {
                   const isSelected = selectedServiceId === srv.id;
@@ -562,8 +573,8 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
                           : 'bg-white border-slate-100 hover:bg-slate-50 text-slate-900'
                       }`}
                     >
-                      <span className="text-xs font-bold line-clamp-1 text-slate-900">{srv.name}</span>
-                      <span className="text-xs font-extrabold text-blue-600 dir-ltr text-right">
+                      <span className={`text-sm font-bold line-clamp-1 ${isSelected ? 'text-white' : 'text-slate-900'}`}>{srv.name}</span>
+                      <span className={`text-xs font-extrabold dir-ltr text-right ${isSelected ? 'text-amber-300' : 'text-slate-600'}`}>
                         {formatCurrency(srv.defaultPrice, settings.currency, lang)}
                       </span>
                     </button>

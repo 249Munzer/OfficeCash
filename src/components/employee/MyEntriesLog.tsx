@@ -59,26 +59,26 @@ export const MyEntriesLog: React.FC<MyEntriesLogProps> = ({ t, entries, settings
           {filtered.map((entry) => (
             <div
               key={entry.id}
-              className="p-3.5 bg-blue-950/50 dark:bg-blue-950/70 hover:bg-blue-900/60 rounded-2xl border border-blue-900/60 flex items-center justify-between gap-3 transition-all"
+              className="p-3.5 bg-slate-50 hover:bg-slate-100 rounded-2xl border border-slate-200 flex items-center justify-between gap-3 transition-colors"
             >
               <div className="space-y-1 min-w-0">
                 <div className="flex items-center gap-2 min-w-0">
-                  <span className="font-bold text-xs text-white truncate" title={entry.serviceName}>{entry.serviceName}</span>
-                  <span className="text-xs bg-blue-900/80 border border-blue-700/60 text-blue-100 px-2 py-0.5 rounded-full font-medium">
+                  <span className="font-bold text-sm text-slate-900 truncate" title={entry.serviceName}>{entry.serviceName}</span>
+                  <span className="text-xs bg-white border border-slate-200 text-slate-700 px-2 py-0.5 rounded-full font-bold">
                     {getPaymentMethodLabel(entry.paymentMethod, lang)}
                   </span>
                 </div>
                 {entry.statement && (
-                  <p className="text-xs text-blue-200/80 line-clamp-1">{entry.statement}</p>
+                  <p className="text-xs text-slate-600 line-clamp-1">{entry.statement}</p>
                 )}
-                <span className="text-xs text-blue-300 flex items-center gap-1">
+                <span className="text-xs text-slate-500 flex items-center gap-1">
                   <Clock className="w-3 h-3" />
                   {formatTimeArabic(entry.time, lang)}
                 </span>
               </div>
 
               <div className="text-left shrink-0">
-                <span className="text-sm font-extrabold text-white dir-ltr block">
+                <span className="text-sm font-extrabold text-slate-900 dir-ltr block">
                   {formatCurrency(entry.amount, settings.currency, lang)}
                 </span>
               </div>
