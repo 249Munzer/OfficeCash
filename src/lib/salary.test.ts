@@ -7,6 +7,7 @@ import {
   missingSalaryStart,
   payableSalaryCount,
   salaryChangeBlock,
+  salaryLostByStart,
   salaryStartOnSave,
   toggleEmployeeActive,
 } from './salary';
@@ -117,6 +118,23 @@ describe('salary contract changes', () => {
     const raise = (e: Employee) => salaryChangeBlock(e, { ...e.contract!, salaryAmount: 4000 }, [], [], TODAY);
     expect(raise(emp({}))).toBeNull();
     expect(raise(emp({ salaryFrom: '2026-11-01' }))).toMatchObject({ amount: 3100 });
+  });
+
+  it('reports the unpaid salary that a new start date would drop', () => {
+    const e = emp({ salaryFrom: '2026-11-01' }); // 3100 + 2400
+    expect(salaryLostByStart(e, '2026-12-01', [], [], TODAY)).toBe(3100);
+    expect(salaryLostByStart(e, '2026-12-11', [], [], TODAY)).toBe(4100);
+    expect(salaryLostByStart(e, undefined, [], [], TODAY)).toBe(5500);
+    expect(salaryLostByStart(e, '2026-11-01', [], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(e, '2026-10-01', [], [], TODAY)).toBe(0);
+  });
+
+  it('loses nothing when the skipped days are already in a voucher or never had a salary', () => {
+    const e = emp({ salaryFrom: '2026-11-01' });
+    expect(salaryLostByStart(e, '2026-12-01', [sal('2026-11-01', '2026-11-30')], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(emp({ salaryFrom: undefined }), '2026-12-01', [], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(emp({ mode: 'percentage' }), '2026-12-20', [], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(undefined, TODAY, [], [], TODAY)).toBe(0);
   });
 
   it('starts a new salary today unless a date is chosen, and leaves old contracts undated', () => {

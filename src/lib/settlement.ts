@@ -186,7 +186,7 @@ export function commissionTotalForEntries(entries: FinancialEntry[], employees: 
   for (const emp of employees) {
     if (!emp.isActive) continue;
     if (!isEligibleForDailyCommission(emp)) continue;
-    const empEntries = byEmployee.get(emp.id);
+    const empEntries = byEmployee.get(emp.id)?.filter((e) => !beforeCommission(emp, e.date));
     if (!empEntries || empEntries.length === 0) continue;
     total += computeCommission(empEntries, commissionRateForEmployee(emp));
   }

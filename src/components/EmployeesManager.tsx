@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, Settlement, CompensationMode, PayCycle, EmployeeContract } from '../types';
 import { formatCurrency, getTodayDateString, shortName } from '../lib/formatters';
-import { findSalaryDues, salaryChangeBlock, salaryStartOnSave, toggleEmployeeActive } from '../lib/salary';
+import { findSalaryDues, salaryChangeBlock, salaryLostByStart, salaryStartOnSave, toggleEmployeeActive } from '../lib/salary';
 import { commissionStart, findUnsettledDays, round2 } from '../lib/settlement';
 import { makeT, validationMessage, TranslationKey } from '../lib/i18n';
 import { validateName, validateUsername, validatePin, FIELD_LIMITS } from '../lib/validation';
@@ -202,6 +202,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   const [salaryAmount, setSalaryAmount] = useState<string>('');
   const [salaryCycle, setSalaryCycle] = useState<PayCycle>('monthly');
   const [salaryFrom, setSalaryFrom] = useState<string>(getTodayDateString());
+  const [startDrop, setStartDrop] = useState<{ employee: Employee; total: number } | null>(null);
   const [editPinInput, setEditPinInput] = useState<string>('');
 
   const today = getTodayDateString();
@@ -389,7 +390,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
     const commissionFrom = commissionStart(original?.contract, contractMode, today);
     const salaryStart = salaryStartOnSave(original?.contract, contractMode, editingEmployee.contract?.salaryFrom, today);
     const salaryTo = contractMode === 'percentage' ? undefined : original?.contract?.salaryTo;
-    onUpdateEmployee({
+    const updated: Employee = {
       ...editingEmployee,
       passwordPin: editPinInput.trim() || editingEmployee.passwordPin,
       contract: {
@@ -397,7 +398,17 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
         ...(commissionFrom ? { commissionFrom } : {}),
         ...(salaryTo ? { salaryTo } : {}),
       },
-    });
+    };
+    const lost = contractMode === 'percentage' ? 0 : salaryLostByStart(original, salaryStart, settlements, attendance, today);
+    if (lost > 0) {
+      setStartDrop({ employee: updated, total: lost });
+      return;
+    }
+    saveEdited(updated);
+  };
+
+  const saveEdited = (updated: Employee) => {
+    onUpdateEmployee(updated);
     setEditingEmployee(null);
     setEditPinInput('');
   };
@@ -842,6 +853,21 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
           </div>
         </div>
       )}
+
+      {/* بعد نافذة التعديل في الترتيب حتى تظهر فوقها */}
+      <ConfirmModal
+        isOpen={!!startDrop}
+        title={t('salaryStartDropTitle')}
+        message={t('salaryStartDropMessage', {
+          total: formatCurrency(startDrop?.total ?? 0, settings.currency, lang),
+          name: startDrop?.employee.name ?? '',
+        })}
+        confirmText={t('salaryStartDropConfirm')}
+        isDanger={false}
+        language={lang}
+        onConfirm={() => startDrop && saveEdited(startDrop.employee)}
+        onClose={() => setStartDrop(null)}
+      />
     </div>
   );
 };

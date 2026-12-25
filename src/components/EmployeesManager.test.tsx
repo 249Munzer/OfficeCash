@@ -98,6 +98,36 @@ describe('EmployeesManager — salary', () => {
     expect(onUpdate.mock.calls[0][0].contract).toMatchObject(contract);
   });
 
+  const changeStart = (value: string) => {
+    fireEvent.click(screen.getByTitle(ar.edit));
+    fireEvent.change(screen.getByLabelText(new RegExp(ar.salaryFromLabel)), { target: { value } });
+    save();
+  };
+  const daily: EmployeeContract = { mode: 'salary', salaryAmount: 3000, salaryCycle: 'monthly', salaryFrom: yesterdayOf(5) };
+
+  it('asks before a later start date drops unpaid salary, and cancelling keeps it', () => {
+    const onUpdate = setup(daily);
+    changeStart(today);
+    expect(onUpdate).not.toHaveBeenCalled();
+    expect(screen.getByText(ar.salaryStartDropTitle)).toBeInTheDocument();
+    fireEvent.click(screen.getAllByRole('button', { name: ar.cancel }).pop()!);
+    expect(onUpdate).not.toHaveBeenCalled();
+  });
+
+  it('saves the later start date once confirmed', () => {
+    const onUpdate = setup(daily);
+    changeStart(today);
+    fireEvent.click(screen.getByRole('button', { name: ar.salaryStartDropConfirm }));
+    expect(onUpdate).toHaveBeenCalledTimes(1);
+    expect(onUpdate.mock.calls[0][0].contract.salaryFrom).toBe(today);
+  });
+
+  it('saves an earlier start date without asking', () => {
+    const onUpdate = setup(daily);
+    changeStart(yesterdayOf(9));
+    expect(onUpdate.mock.calls[0][0].contract.salaryFrom).toBe(yesterdayOf(9));
+  });
+
   it('records the last salary day when an employee is disabled', () => {
     const onUpdate = setup({ mode: 'salary', salaryAmount: 3000, salaryCycle: 'monthly', salaryFrom: yesterdayOf(5) });
     fireEvent.click(screen.getByRole('button', { name: ar.disableBtn }));

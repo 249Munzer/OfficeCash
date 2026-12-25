@@ -165,6 +165,13 @@ describe('commissionTotalForEntries', () => {
     expect(commissionTotalForEntries([entryFor('emp-4', 1000)], [inactive])).toBe(0);
   });
 
+  it('لا يحسب نسبة على معاملات سبقت التحويل من الراتب', () => {
+    const joined = emp({ contract: { mode: 'percentage', commissionRate: 0.25, commissionFrom: '2026-12-21' } });
+    const on = (date: string, amount: number) => ({ ...entryFor('emp-1', amount), date });
+    const entries = [on('2026-12-20', 1000), on('2026-12-21', 100), on('2026-12-22', 200)];
+    expect(commissionTotalForEntries(entries, [joined])).toBe(75);
+  });
+
   it('يعيد صفراً عند غياب المعاملات', () => {
     expect(commissionTotalForEntries([], [ahmed])).toBe(0);
   });
