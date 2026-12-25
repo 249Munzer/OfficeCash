@@ -60,6 +60,11 @@ describe('filterSettlements', () => {
     expect(ids(list)).toEqual(['paid-new', 'old', 'new']);
   });
 
+  it('sorts old records without createdAt last instead of crashing', () => {
+    const list = [s('none', { createdAt: null as unknown as string }), s('dated')];
+    expect(ids(filterSettlements(list, DEFAULT_SETTLEMENT_FILTER, TODAY))).toEqual(['dated', 'none']);
+  });
+
   it('custom range tolerates inverted and empty bounds', () => {
     const list = [s('d10', { periodEnd: '2026-12-10' }), s('d20'), s('d01', { periodEnd: '2026-12-01' })];
     const custom = (from?: string, to?: string) =>

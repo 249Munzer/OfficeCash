@@ -15,6 +15,7 @@ import {
   computeNetIncome,
   findUnsettledDays,
   approveUnsettledDays,
+  commissionStart,
 } from './settlement';
 import { Employee, FinancialEntry, Settlement } from '../types';
 
@@ -475,5 +476,25 @@ describe('approveUnsettledDays', () => {
     const entries = [dayEntry('2026-12-20', 100)];
     const { days, created } = approve(entries, [emp()]);
     expect(approveUnsettledDays({ days, entries, employees: [emp()], settlements: created, now: NOW })).toEqual([]);
+  });
+});
+
+describe('commission start date', () => {
+  it('days before commissionFrom are neither listed nor approved', () => {
+    const joined = emp({ contract: { mode: 'percentage_and_salary', commissionRate: 0.25, commissionFrom: '2026-12-21' } });
+    const entries = [dayEntry('2026-12-20', 1000), dayEntry('2026-12-21', 100)];
+    const days = findUnsettledDays(entries, [joined], [], TODAY);
+    expect(days.map((d) => d.date)).toEqual(['2026-12-21']);
+    const stale = [{ ...days[0], date: '2026-12-20' }];
+    expect(approveUnsettledDays({ days: stale, entries, employees: [joined], settlements: [], now: 'x' })).toEqual([]);
+  });
+
+  it('commissionStart: set when leaving salary, kept between commission modes, cleared on salary', () => {
+    const pct = { mode: 'percentage' as const, commissionRate: 0.25 };
+    expect(commissionStart({ mode: 'salary' }, 'percentage', TODAY)).toBe(TODAY);
+    expect(commissionStart({ ...pct, commissionFrom: '2026-12-01' }, 'percentage_and_salary', TODAY)).toBe('2026-12-01');
+    expect(commissionStart(pct, 'percentage', TODAY)).toBeUndefined();
+    expect(commissionStart(undefined, 'percentage', TODAY)).toBeUndefined();
+    expect(commissionStart({ ...pct, commissionFrom: '2026-12-01' }, 'salary', TODAY)).toBeUndefined();
   });
 });

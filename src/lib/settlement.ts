@@ -9,7 +9,7 @@
  * ومحفظة الموظف (مستحق / معلّق / مدفوع).
  * @module lib/settlement
  */
-import { Employee, FinancialEntry, Settlement } from '../types';
+import { CompensationMode, Employee, EmployeeContract, FinancialEntry, Settlement } from '../types';
 
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -248,6 +248,22 @@ export function buildDayCloseSettlements(args: BuildDayCloseSettlementsArgs): Se
   return result;
 }
 
+/** تاريخ بداية النسبة عند حفظ عقد: يُسجَّل عند ترك الراتب، ويبقى بين أنواع النسبة، ويُلغى مع الراتب. */
+export function commissionStart(
+  previous: EmployeeContract | undefined,
+  nextMode: CompensationMode,
+  today: string
+): string | undefined {
+  if (nextMode === 'salary') return undefined;
+  return previous?.mode === 'salary' ? today : previous?.commissionFrom;
+}
+
+/** يوم سابق لبداية استحقاق النسبة (غطّاه الراتب). */
+function beforeCommission(employee: Employee, date: string): boolean {
+  const from = employee.contract?.commissionFrom;
+  return !!from && date < from;
+}
+
 export interface UnsettledDay {
   employeeId: string;
   employeeName: string;
@@ -283,7 +299,7 @@ export function findUnsettledDays(
   for (const e of entries) {
     if (e.date >= today) continue;
     const employee = eligible.get(e.employeeId);
-    if (!employee) continue;
+    if (!employee || beforeCommission(employee, e.date)) continue;
     const key = `${e.employeeId}|${e.date}`;
     const day = days.get(key) ?? {
       employeeId: employee.id,
@@ -335,7 +351,7 @@ export function approveUnsettledDays(args: {
   for (const day of args.days) {
     const employee = args.employees.find((e) => e.id === day.employeeId);
     const dayEntries = byDay.get(`${day.employeeId}|${day.date}`);
-    if (!employee || !dayEntries) continue;
+    if (!employee || !dayEntries || beforeCommission(employee, day.date)) continue;
 
     const settled = settledForDay(working, day.employeeId, day.date);
     const base = buildDailySettlement({

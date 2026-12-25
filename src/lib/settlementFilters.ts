@@ -71,7 +71,7 @@ export function filterSettlements(list: Settlement[], f: SettlementFilter, today
     )
     .sort(
       (a, b) =>
-        Number(a.status === 'paid') - Number(b.status === 'paid') || b.createdAt.localeCompare(a.createdAt)
+        Number(a.status === 'paid') - Number(b.status === 'paid') || (b.createdAt ?? '').localeCompare(a.createdAt ?? '')
     );
 }
 

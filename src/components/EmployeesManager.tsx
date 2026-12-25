@@ -20,8 +20,9 @@ import {
   Percent,
   Wallet,
 } from 'lucide-react';
-import { Employee, FinancialEntry, OfficeSettings, CompensationMode, PayCycle, EmployeeContract } from '../types';
+import { Employee, FinancialEntry, OfficeSettings, Settlement, CompensationMode, PayCycle, EmployeeContract } from '../types';
 import { formatCurrency, getTodayDateString, shortName } from '../lib/formatters';
+import { commissionStart, findUnsettledDays, round2 } from '../lib/settlement';
 import { makeT, validationMessage, TranslationKey } from '../lib/i18n';
 import { validateName, validateUsername, validatePin, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
@@ -137,6 +138,7 @@ function CompensationFields({
 interface EmployeesManagerProps {
   employees: Employee[];
   entries: FinancialEntry[];
+  settlements: Settlement[];
   settings: OfficeSettings;
   onAddEmployee: (employee: Omit<Employee, 'id' | 'createdAt'>) => void;
   onUpdateEmployee: (employee: Employee) => void;
@@ -161,6 +163,7 @@ export function suggestUsername(name: string, taken: Set<string>): string {
 export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   employees,
   entries,
+  settlements,
   settings,
   onAddEmployee,
   onUpdateEmployee,
@@ -186,6 +189,15 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
   const { showError } = useToast();
+
+  /** مستحق نسبة لم يدخل في أي تصفية بعد، شاملاً اليوم */
+  const unsettledOf = (employee?: Employee): { days: number; total: string } | null => {
+    if (!employee) return null;
+    const days = findUnsettledDays(entries, [employee], settlements, '9999-12-31');
+    if (days.length === 0) return null;
+    const total = round2(days.reduce((sum, d) => sum + d.remainingAmount, 0));
+    return { days: days.length, total: formatCurrency(total, settings.currency, lang) };
+  };
 
   const buildContract = (
     mode: CompensationMode,
@@ -331,14 +343,29 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       return;
     }
 
+    // التحويل إلى راتب يُخرج الموظف من حساب النسبة، فتضيع أيامه غير المُصفّاة إن لم تُعتمد قبله
+    if (contractMode === 'salary' && original?.contract?.mode !== 'salary') {
+      const owed = unsettledOf(original);
+      if (owed) {
+        showError(t('salarySwitchBlocked', owed));
+        return;
+      }
+    }
+
+    const commissionFrom = commissionStart(original?.contract, contractMode, today);
     onUpdateEmployee({
       ...editingEmployee,
       passwordPin: editPinInput.trim() || editingEmployee.passwordPin,
-      contract: buildContract(contractMode, ratePct, salaryStr, cycle),
+      contract: {
+        ...buildContract(contractMode, ratePct, salaryStr, cycle),
+        ...(commissionFrom ? { commissionFrom } : {}),
+      },
     });
     setEditingEmployee(null);
     setEditPinInput('');
   };
+
+  const deletingOwed = deletingEmployee ? unsettledOf(employees.find((e) => e.id === deletingEmployee.id)) : null;
 
   const colorsList = [
     '#2563eb', // Blue
@@ -473,6 +500,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
 
                 <div className="flex items-center gap-1">
                   <button
+                    title={t('edit')}
                     onClick={() => {
                       setEditingEmployee(emp);
                       setEditPinInput('');
@@ -483,6 +511,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                   </button>
 
                   <button
+                    title={t('delete')}
                     onClick={() => setDeletingEmployee({ id: emp.id, name: emp.name })}
                     className="p-1.5 rounded-lg text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer transition-colors"
                   >
@@ -499,7 +528,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       <ConfirmModal
         isOpen={!!deletingEmployee}
         title={t('confirmDeleteEmpTitle')}
-        message={t('confirmDeleteEmpMessage', { name: deletingEmployee?.name ?? '' })}
+        message={`${t('confirmDeleteEmpMessage', { name: deletingEmployee?.name ?? '' })}${deletingOwed ? ` ${t('deleteEmpOwedNote', deletingOwed)}` : ''}`}
         language={lang}
         onConfirm={() => {
           if (deletingEmployee) {

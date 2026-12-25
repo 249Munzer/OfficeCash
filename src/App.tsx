@@ -568,6 +568,7 @@ function AppContent() {
             <EmployeesManager
               employees={employees}
               entries={entries}
+              settlements={settlements}
               settings={settings}
               onAddEmployee={handleAddEmployee}
               onUpdateEmployee={handleUpdateEmployee}
