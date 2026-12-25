@@ -9,7 +9,7 @@
  * ومحفظة الموظف (مستحق / معلّق / مدفوع).
  * @module lib/settlement
  */
-import { Employee, FinancialEntry, Settlement } from '../types';
+import { CompensationMode, Employee, EmployeeContract, FinancialEntry, Settlement } from '../types';
 
 export function round2(n: number): number {
   return Math.round((n + Number.EPSILON) * 100) / 100;
@@ -246,6 +246,136 @@ export function buildDayCloseSettlements(args: BuildDayCloseSettlementsArgs): Se
     seq += 1;
   }
   return result;
+}
+
+/** تاريخ بداية النسبة عند حفظ عقد: يُسجَّل عند ترك الراتب، ويبقى بين أنواع النسبة، ويُلغى مع الراتب. */
+export function commissionStart(
+  previous: EmployeeContract | undefined,
+  nextMode: CompensationMode,
+  today: string
+): string | undefined {
+  if (nextMode === 'salary') return undefined;
+  return previous?.mode === 'salary' ? today : previous?.commissionFrom;
+}
+
+/** يوم سابق لبداية استحقاق النسبة (غطّاه الراتب). */
+function beforeCommission(employee: Employee, date: string): boolean {
+  const from = employee.contract?.commissionFrom;
+  return !!from && date < from;
+}
+
+export interface UnsettledDay {
+  employeeId: string;
+  employeeName: string;
+  date: string;
+  entriesCount: number;
+  /** إيراد اليوم كاملاً */
+  gross: number;
+  /** المستحق عن الإيراد الذي لم يدخل في أي تصفية */
+  remainingAmount: number;
+}
+
+/**
+ * أيام سابقة انتهت دون تصفية (لا إنهاء دوام ولا إقفال يوم)، كلياً أو جزئياً.
+ * المقارنة بالإيراد المُصفّى لا بالمبلغ: رفع نسبة الموظف لاحقاً لا يعيد فتح أيام صُفّيت بالنسبة القديمة.
+ * تشمل الموظف الموقوف لأن مستحقه عن عمل سابق يبقى قائماً.
+ */
+export function findUnsettledDays(
+  entries: FinancialEntry[],
+  employees: Employee[],
+  settlements: Settlement[],
+  today: string
+): UnsettledDay[] {
+  const eligible = new Map(employees.filter(isEligibleForDailyCommission).map((e) => [e.id, e]));
+
+  const settledGross = new Map<string, number>();
+  for (const s of settlements) {
+    if (s.type !== 'daily_commission') continue;
+    const key = `${s.employeeId}|${s.periodEnd}`;
+    settledGross.set(key, (settledGross.get(key) ?? 0) + (s.grossRevenue || 0));
+  }
+
+  const days = new Map<string, UnsettledDay>();
+  for (const e of entries) {
+    if (e.date >= today) continue;
+    const employee = eligible.get(e.employeeId);
+    if (!employee || beforeCommission(employee, e.date)) continue;
+    const key = `${e.employeeId}|${e.date}`;
+    const day = days.get(key) ?? {
+      employeeId: employee.id,
+      employeeName: employee.name,
+      date: e.date,
+      entriesCount: 0,
+      gross: 0,
+      remainingAmount: 0,
+    };
+    day.entriesCount += 1;
+    day.gross += e.amount;
+    days.set(key, day);
+  }
+
+  const result: UnsettledDay[] = [];
+  for (const [key, day] of days) {
+    const gross = round2(day.gross);
+    const remainingGross = round2(gross - (settledGross.get(key) ?? 0));
+    const rate = commissionRateForEmployee(eligible.get(day.employeeId)!);
+    const remainingAmount = round2(remainingGross * rate);
+    if (remainingAmount > 0) result.push({ ...day, gross, remainingAmount });
+  }
+  return result.sort((a, b) => a.date.localeCompare(b.date) || a.employeeName.localeCompare(b.employeeName, 'ar'));
+}
+
+/**
+ * اعتماد أيام سابقة غير مُصفّاة: تصفية `pending` لكل يوم عن الإيراد غير المُصفّى فقط.
+ * يُعاد الحساب من المعاملات والتصفيات الحالية، فاليوم الذي صُفّي في الأثناء (جهاز آخر) يُتجاهل.
+ */
+export function approveUnsettledDays(args: {
+  days: UnsettledDay[];
+  entries: FinancialEntry[];
+  employees: Employee[];
+  settlements: Settlement[];
+  now: string;
+}): Settlement[] {
+  const wanted = new Set(args.days.map((d) => `${d.employeeId}|${d.date}`));
+  const byDay = new Map<string, FinancialEntry[]>();
+  for (const e of args.entries) {
+    const key = `${e.employeeId}|${e.date}`;
+    if (!wanted.has(key)) continue;
+    const list = byDay.get(key) ?? [];
+    list.push(e);
+    byDay.set(key, list);
+  }
+
+  const working = [...args.settlements];
+  const created: Settlement[] = [];
+  for (const day of args.days) {
+    const employee = args.employees.find((e) => e.id === day.employeeId);
+    const dayEntries = byDay.get(`${day.employeeId}|${day.date}`);
+    if (!employee || !dayEntries || beforeCommission(employee, day.date)) continue;
+
+    const settled = settledForDay(working, day.employeeId, day.date);
+    const base = buildDailySettlement({
+      employee,
+      entries: dayEntries,
+      date: day.date,
+      voucherNo: nextVoucherNo(day.date, working),
+      createdAt: args.now,
+    });
+    const grossRevenue = round2(base.grossRevenue - settled.gross);
+    const amount = round2(grossRevenue * base.commissionRate);
+    if (amount <= 0) continue;
+
+    const settlement: Settlement = {
+      ...base,
+      id: dailySettlementId(day.employeeId, day.date, settled.count),
+      grossRevenue,
+      amount,
+      createdBy: 'admin',
+    };
+    working.push(settlement);
+    created.push(settlement);
+  }
+  return created;
 }
 
 export interface EmployeeWallet {

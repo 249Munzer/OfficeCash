@@ -21,6 +21,8 @@ export interface EmployeeContract {
   salaryAmount?: number;
   salaryCycle?: PayCycle;
   requiresAttendance?: boolean;
+  /** بداية استحقاق النسبة (YYYY-MM-DD) عند التحويل من راتب؛ ما قبلها غطّاه الراتب */
+  commissionFrom?: string;
 }
 
 export interface Employee {

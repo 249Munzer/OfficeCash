@@ -193,6 +193,28 @@ test('ST-1: admin marks a settlement paid while the employee confirms receipt el
   await H.shutdown(devs.splice(0));
 });
 
+test('ST-2: a paid settlement keeps the amount that was actually paid when another device approved the same day', async () => {
+  const devs = await cluster(2);
+  const base = {
+    id: 'set-emp-1-2026-12-20', employeeId: 'emp-1', employeeName: 'Ali', type: 'daily_commission', periodStart: '2026-12-20',
+    periodEnd: '2026-12-20', commissionRate: 0.25, voucherNo: 'SF-20261220-001', createdBy: 'admin',
+  };
+  await H.disconnect(devs[1], devs);
+  devs[0].add('settlements', { ...base, grossRevenue: 100, amount: 25, status: 'paid', createdAt: '2026-12-25T09:00:00.000Z', adminConfirmedAt: '2026-12-25T09:01:00.000Z' });
+  await H.sleep(5);
+  devs[1].add('settlements', { ...base, grossRevenue: 160, amount: 40, status: 'pending', createdAt: '2026-12-25T09:05:00.000Z' });
+  H.meshAll(devs);
+  await H.waitMesh(devs);
+  await H.waitConverged(devs);
+  for (const d of devs) {
+    const row = d.rows('settlements')[0];
+    assert.equal(row.status, 'paid');
+    assert.equal(row.amount, 25);
+    assert.equal(row.grossRevenue, 100);
+  }
+  await H.shutdown(devs.splice(0));
+});
+
 test('CLK-1: a device whose clock is 10 minutes behind still wins when it edits after seeing a newer version', async () => {
   const fast = H.makeDevice('fast');
   const slow = H.makeDevice('slow', { clockOffsetMs: -10 * 60 * 1000 });

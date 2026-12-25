@@ -410,11 +410,14 @@ function newerThan(table, a, b) {
 }
 
 const SETTLEMENT_RANK = { pending: 0, confirmed: 1, paid: 2 };
+const SETTLEMENT_MONEY_FIELDS = ['amount', 'grossRevenue', 'commissionRate', 'voucherNo', 'createdAt', 'createdBy'];
 
 /**
  * التصفيات: الصرف (paid) وتأكيد الاستلام (confirmed) قد يحدثان على جهازين مختلفين في نفس الوقت.
  * الدمج بالأحدث فقط كان يعيد تصفية مدفوعة إلى "مؤكَّدة" فتظهر غير مدفوعة (خطر صرف مزدوج).
  * هنا: الحقول العامة بالأحدث، والحالة = الأعلى رتبة، وطوابع التأكيد = اتحاد الطرفين.
+ * إن كان طرف واحد مدفوعاً فالمبلغ من نسخته: جهازان يعتمدان نفس اليوم بمعاملات مختلفة،
+ * وأخذ مبلغ الأحدث كان يسجّل صرف مبلغ لم يُدفع فعلاً.
  */
 function mergeSettlement(table, local, incoming) {
   const base = newerThan(table, incoming, local) ? incoming : local;
@@ -423,6 +426,9 @@ function mergeSettlement(table, local, incoming) {
   const rb = SETTLEMENT_RANK[base.status] ?? 0;
   const ro = SETTLEMENT_RANK[other.status] ?? 0;
   if (ro > rb) merged.status = other.status;
+  if (other.status === 'paid' && base.status !== 'paid') {
+    for (const f of SETTLEMENT_MONEY_FIELDS) merged[f] = other[f];
+  }
   merged.adminConfirmedAt = base.adminConfirmedAt || other.adminConfirmedAt || null;
   merged.employeeConfirmedAt = base.employeeConfirmedAt || other.employeeConfirmedAt || null;
   merged.updatedAt = (local.updatedAt || '') > (incoming.updatedAt || '') ? local.updatedAt : incoming.updatedAt;

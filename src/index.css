@@ -174,7 +174,7 @@ html.dark button.bg-slate-100,
 html.dark button.bg-slate-50,
 html.dark button.bg-white {
   background-color: var(--color-blue-900, #1c3377) !important;
-  border-color: #4670ea !important;
+  border-color: var(--oc-border) !important;
   color: #ffffff !important;
 }
 
@@ -183,7 +183,7 @@ html.dark button:hover,
 html.dark tbody tr:hover,
 html.dark .hover\:bg-slate-50:hover,
 html.dark .hover\:bg-slate-100:hover {
-  background-color: rgba(31, 58, 150, 0.4) !important;
+  background-color: rgba(192, 160, 128, 0.16) !important;
   color: #ffffff !important;
   border-color: rgba(192, 160, 128, 0.5) !important;
 }
@@ -313,7 +313,7 @@ html.dark .shadow-rose-100 {
 }
 
 /* Table row dividers */
-html.dark .divide-slate-100 > :not([hidden]) ~ :not([hidden]) {
+html.dark .divide-slate-100 > * {
   border-color: var(--oc-border) !important;
 }
 
