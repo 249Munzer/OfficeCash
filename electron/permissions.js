@@ -43,6 +43,47 @@ function eligible(contract) {
   return mode === 'percentage' || mode === 'percentage_and_salary';
 }
 
+/**
+ * المعرّف الوحيد المقبول لسند النسبة التالي: نفس قاعدة unusedSettlementId في src/lib/settlement.ts.
+ * الحفظ يستبدل الصف ذا المعرّف نفسه، فاختيار الموظف للمعرّف يعني استبدال سند مدفوع أو حجز سند زميله.
+ */
+function expectedSettlementId(db, employeeId, date, count) {
+  const base = `set-${employeeId}-${date}`;
+  const used = new Set(db.prepare('SELECT id FROM settlements').all().map((r) => r.id));
+  let seq = count;
+  for (const id of used) {
+    if (id === base) seq = Math.max(seq, 1);
+    else if (id.startsWith(`${base}-`) && /^\d{1,6}$/.test(id.slice(base.length + 1))) seq = Math.max(seq, Number(id.slice(base.length + 1)) + 1);
+  }
+  const idFor = (n) => (n === 0 ? base : `${base}-${n}`);
+  while (used.has(idFor(seq))) seq += 1;
+  return idFor(seq);
+}
+
+/** وقت بالصيغة التي تكتبها الواجهة (toISOString)، غير مستقبلي. */
+function isPastIso(v, now) {
+  const ms = typeof v === 'string' ? Date.parse(v) : NaN;
+  return Number.isFinite(ms) && new Date(ms).toISOString() === v && ms <= now.getTime() + CLOCK_TOLERANCE_MS;
+}
+
+/**
+ * النسبة تُحسب من مجموع معاملات اليوم، فنقل معاملة محفوظة إلى يوم آخر أو تغيير مبلغها بعد السند
+ * يصفّي الإيراد نفسه مرتين. بقية الحقول (البيان، الملاحظات، الخدمة، طريقة الدفع) لا تدخل في النسبة فتبقى قابلة للتصحيح.
+ */
+function assertEntryStep(db, self, existing, row, deny) {
+  if (!existing) {
+    // معاملة حذفها المدير: إعادتها بتاريخ آخر هي نقل لها
+    if (db.prepare("SELECT 1 FROM sync_tombstones WHERE tableName = 'financial_entries' AND id = ?").get(row.id)) deny('deleted');
+    return;
+  }
+  if (row.date !== existing.date) deny('date');
+  if (row.amount === existing.amount) return;
+  const settled = db
+    .prepare("SELECT 1 FROM settlements WHERE employeeId = ? AND type = 'daily_commission' AND periodEnd = ?")
+    .get(self, existing.date);
+  if (settled) deny('settled-amount');
+}
+
 const SETTLEMENT_IMMUTABLE = ['employeeId', 'employeeName', 'type', 'periodStart', 'periodEnd', 'grossRevenue', 'amount', 'commissionRate', 'voucherNo', 'createdAt', 'adminConfirmedAt', 'createdBy'];
 
 // الفارق المسموح بين وقت الضغط في الواجهة ووقت وصول الحفظ (يغطي الضغط قبيل منتصف الليل)
@@ -105,6 +146,7 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
     if (row.employeeId !== self) deny('not-own');
     if (existing && existing.employeeId !== self) deny('not-own');
     if (table === 'attendance') assertAttendanceStep(db, existing, row, now, deny);
+    else assertEntryStep(db, self, existing, row, deny);
     return;
   }
 
@@ -132,6 +174,9 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
     if (!isCalendarDate(row.periodEnd)) deny('date');
     const emp = getRow(db, 'employees', self);
     if (!emp) deny('employee');
+    if (row.createdBy !== self) deny('createdBy');
+    if (row.employeeName !== emp.name) deny('employeeName');
+    if (!isPastIso(row.createdAt, now)) deny('createdAt');
     const contract = parseContract(emp.contract);
     if (!eligible(contract)) deny('not-eligible');
     if (contract.commissionFrom && row.periodEnd < contract.commissionFrom) deny('before-commission');
@@ -141,9 +186,11 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
     if (!isMoney(row.amount)) deny('amount');
 
     let settled = 0;
-    for (const s of db
+    const sameDay = db
       .prepare("SELECT grossRevenue, amount FROM settlements WHERE employeeId = ? AND type = 'daily_commission' AND periodEnd = ?")
-      .all(self, row.periodEnd)) {
+      .all(self, row.periodEnd);
+    if (row.id !== expectedSettlementId(db, self, row.periodEnd, sameDay.length)) deny('id');
+    for (const s of sameDay) {
       // سند إيراده نص أو فارغ أو صفر لا يُعرف ما غطّاه: عدّه صفراً يصفّي اليوم مرتين
       if (!(typeof s.grossRevenue === 'number' && s.grossRevenue > 0) || typeof s.amount !== 'number') deny('unreadable-settlement');
       settled += s.grossRevenue;
@@ -212,8 +259,8 @@ function validateRow(table, row) {
     }
     return;
   }
-  const amount = typeof row.amount === 'number' ? row.amount : Number(row.amount);
-  if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) bad('amount');
+  // رقم حقيقي فقط: '0x190' و true كانا يمرّان هنا ثم يُخزَّنان صفراً. كل الشاشات ترسل أرقاماً، والاستيراد لا يمر من هنا.
+  if (!Number.isFinite(row.amount) || row.amount <= 0 || row.amount > MAX_AMOUNT) bad('amount');
   if (row.paymentMethod !== undefined && row.paymentMethod !== null && !PAYMENT_METHODS.has(row.paymentMethod)) bad('paymentMethod');
   if (table === 'financial_entries' && (typeof row.employeeId !== 'string' || !row.employeeId)) bad('employeeId');
 }

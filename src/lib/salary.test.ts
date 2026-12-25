@@ -97,6 +97,12 @@ describe('approveSalaryDue', () => {
     expect(isSalarySettlement(s)).toBe(true);
   });
 
+  it('does not reuse an id that another voucher already holds', () => {
+    const taken = { ...sal('2026-10-01', '2026-10-31'), type: 'daily_commission' as const };
+    const s = approveSalaryDue({ ...args, settlements: [taken], due: dues(args.employees[0])[0], amount: 100 })!;
+    expect(s.id).toBe('sal-e1-2026-10-01-1');
+  });
+
   it('refuses a later period while an older one is open, a repeated approval, and a bad amount', () => {
     const [first, second] = dues(args.employees[0]);
     expect(approveSalaryDue({ ...args, due: second, amount: 100 })).toBeNull();

@@ -122,11 +122,29 @@ export function settledForDay(
 }
 
 /**
+ * معرّف غير مستعمل: `base` ثم `base-1` ثم `base-2`… يبدأ من `count` أو مما بعد أعلى رقم محفوظ، أيهما أكبر.
+ * الحفظ يستبدل الصف ذا المعرّف نفسه، فإعادة معرّف مستعمل تمحو سنداً قائماً (قد يكون مدفوعاً).
+ * العملية الرئيسية تطبّق القاعدة نفسها (electron/permissions.js)، وأي تغيير هنا يلزم هناك.
+ */
+export function unusedSettlementId(base: string, count: number, settlements: Pick<Settlement, 'id'>[]): string {
+  const used = new Set(settlements.map((s) => s.id));
+  let seq = count;
+  for (const id of used) {
+    if (id === base) seq = Math.max(seq, 1);
+    // ستة أرقام تكفي أي يوم؛ الأطول معرّف غريب لا يُعتمد عليه في العدّ
+    else if (id.startsWith(`${base}-`) && /^\d{1,6}$/.test(id.slice(base.length + 1))) seq = Math.max(seq, Number(id.slice(base.length + 1)) + 1);
+  }
+  const idFor = (n: number) => (n === 0 ? base : `${base}-${n}`);
+  while (used.has(idFor(seq))) seq += 1;
+  return idFor(seq);
+}
+
+/**
  * معرّف ثابت لتصفية يوم موظف: جهازان يُنشئان نفس التصفية وهما غير متصلين يحصلان على نفس المعرّف،
  * فتتحد عند المزامنة بدل أن تظهر تصفيتان (صرف مزدوج).
  */
-export function dailySettlementId(employeeId: string, date: string, seq: number): string {
-  return seq === 0 ? `set-${employeeId}-${date}` : `set-${employeeId}-${date}-${seq}`;
+export function nextDailySettlementId(employeeId: string, date: string, settlements: Settlement[]): string {
+  return unusedSettlementId(`set-${employeeId}-${date}`, settledForDay(settlements, employeeId, date).count, settlements);
 }
 
 /**
@@ -146,7 +164,7 @@ export function buildRemainingDailySettlement(
   const amount = round2(grossRevenue * rate);
   if (amount <= 0) return null;
   return {
-    id: dailySettlementId(args.employee.id, args.date, settled.count),
+    id: nextDailySettlementId(args.employee.id, args.date, args.settlements),
     employeeId: args.employee.id,
     employeeName: args.employee.name,
     type: 'daily_commission',
@@ -362,7 +380,7 @@ export function approveUnsettledDays(args: {
 
     const settlement: Settlement = {
       ...base,
-      id: dailySettlementId(day.employeeId, day.date, settled.count),
+      id: nextDailySettlementId(day.employeeId, day.date, working),
       grossRevenue,
       amount,
       createdBy: 'admin',

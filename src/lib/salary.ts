@@ -14,7 +14,7 @@ import { AttendanceRecord, CompensationMode, Employee, EmployeeContract, PayCycl
 import { isMissingClockOut } from './attendance';
 import { totalWorkedMinutes } from './employeeRecords';
 import { getDateStringFrom } from './formatters';
-import { nextVoucherNo, round2 } from './settlement';
+import { nextVoucherNo, round2, unusedSettlementId } from './settlement';
 import { DEFAULT_SETTLEMENT_FILTER, periodBounds } from './settlementFilters';
 
 /** نفس حد المبلغ في قاعدة البيانات */
@@ -164,7 +164,7 @@ export function approveSalaryDue(args: {
   const current = employee && duesOf(employee, settlements, args.attendance, today)[0];
   if (!current || current.periodStart !== due.periodStart || current.periodEnd !== due.periodEnd) return null;
   return {
-    id: `sal-${due.employeeId}-${due.periodStart}`,
+    id: unusedSettlementId(`sal-${due.employeeId}-${due.periodStart}`, 0, settlements),
     employeeId: due.employeeId,
     employeeName: current.employeeName,
     type: TYPE_BY_CYCLE[current.cycle],
