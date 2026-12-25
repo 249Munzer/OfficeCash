@@ -11,6 +11,8 @@
  * @component
  * @param {Object} props
  * @param {Settlement[]} props.settlements - كل التصفيات
+ * @param {FinancialEntry[]} props.entries - كل المعاملات (لاكتشاف الأيام غير المُصفّاة)
+ * @param {Function} props.onAddSettlement - إضافة تصفية معتمدة
  * @param {Employee[]} props.employees - لأسماء الموظفين
  * @param {OfficeSettings} props.settings - لغة/عملة
  * @param {Function} props.onUpdateSettlement - تحديث تصفية (تأكيد الصرف)
@@ -24,17 +26,21 @@ import {
   Banknote,
   Search,
 } from 'lucide-react';
-import { Settlement, Employee, OfficeSettings, SettlementStatus } from '../types';
-import { formatCurrency, formatShortDate } from '../lib/formatters';
+import { Settlement, Employee, FinancialEntry, OfficeSettings, SettlementStatus } from '../types';
+import { formatCurrency, formatShortDate, getTodayDateString } from '../lib/formatters';
+import { UnsettledDay, approveUnsettledDays, findUnsettledDays } from '../lib/settlement';
 import { makeT } from '../lib/i18n';
 import { useToast } from './Toast';
 import { ConfirmModal } from './ConfirmModal';
+import { UnsettledDaysCard } from './UnsettledDaysCard';
 
 interface SettlementsScreenProps {
   settlements: Settlement[];
+  entries: FinancialEntry[];
   employees: Employee[];
   settings: OfficeSettings;
   onUpdateSettlement: (settlement: Settlement) => void;
+  onAddSettlement: (settlement: Settlement) => void;
 }
 
 const statusBadgeClass: Record<SettlementStatus, string> = {
@@ -45,9 +51,11 @@ const statusBadgeClass: Record<SettlementStatus, string> = {
 
 export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   settlements,
+  entries,
   employees,
   settings,
   onUpdateSettlement,
+  onAddSettlement,
 }) => {
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
@@ -81,6 +89,18 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   );
 
   const totalUnpaid = unpaid.reduce((sum, s) => sum + s.amount, 0);
+
+  const today = getTodayDateString();
+  const unsettled = useMemo(
+    () => findUnsettledDays(entries, employees, settlements, today),
+    [entries, employees, settlements, today]
+  );
+
+  const handleApprove = (days: UnsettledDay[]) => {
+    const created = approveUnsettledDays({ days, entries, employees, settlements, now: new Date().toISOString() });
+    created.forEach(onAddSettlement);
+    if (created.length > 0) showSuccess(t('unsettledApprovedToast', { count: created.length }));
+  };
 
   const handleConfirmPay = () => {
     if (!payingSettlement) return;
@@ -162,6 +182,8 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
 
   return (
     <div className="space-y-6">
+      <UnsettledDaysCard days={unsettled} settings={settings} onApprove={handleApprove} />
+
       {/* Header */}
       <div className="bg-blue-800 rounded-xl p-6 text-white relative overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">

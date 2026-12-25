@@ -22,6 +22,7 @@ import {
 } from './types';
 import { getTodayDateString, formatShortDate } from './lib/formatters';
 import { makeT } from './lib/i18n';
+import { findUnsettledDays } from './lib/settlement';
 import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError } from './lib/electron-storage';
 import type { OfficeRegistrationInput } from './lib/auth/registration';
 import { validateSession } from './lib/auth/session';
@@ -391,6 +392,11 @@ function AppContent() {
     () => settlements.filter((s: Settlement) => s.status === 'pending').length,
     [settlements]
   );
+  const unsettledDaysCount = useMemo(
+    () => (currentUserRole === 'admin' ? findUnsettledDays(entries, employees, settlements, today).length : 0),
+    [currentUserRole, entries, employees, settlements, today]
+  );
+  const adminDuesCount = pendingSettlementsCount + unsettledDaysCount;
   const myPendingSettlementsCount = useMemo(
     () =>
       activeEmployee
@@ -398,7 +404,7 @@ function AppContent() {
         : 0,
     [settlements, activeEmployee]
   );
-  const notificationCount = currentUserRole === 'employee' ? myPendingSettlementsCount : pendingSettlementsCount;
+  const notificationCount = currentUserRole === 'employee' ? myPendingSettlementsCount : adminDuesCount;
 
   const handleOpenNotifications = useCallback(() => {
     if (currentUserRole === 'employee') {
@@ -473,7 +479,7 @@ function AppContent() {
             onNavigate={handleNavigateWithGuard}
             todayEntriesCount={todayEntries.length}
             todayExpensesCount={todayExpenses.length}
-            settlementsPendingCount={pendingSettlementsCount}
+            settlementsPendingCount={adminDuesCount}
             language={settings.language}
             mobileOpen={isNavOpen}
             onCloseMobile={() => setIsNavOpen(false)}
@@ -650,9 +656,11 @@ function AppContent() {
           {currentView === 'settlements' && (
             <SettlementsScreen
               settlements={settlements}
+              entries={entries}
               employees={employees}
               settings={settings}
               onUpdateSettlement={updateSettlement}
+              onAddSettlement={addSettlement}
             />
           )}
 
