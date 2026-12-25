@@ -7,8 +7,18 @@ const assert = require('node:assert/strict');
 const Database = require('better-sqlite3');
 const { initSchema } = require('../schema');
 const { createSyncData, SYNC_CODE_MASK } = require('../sync-data');
-const { assertEmployeeMayWrite } = require('../permissions');
+const { assertEmployeeMayWrite, validateRow } = require('../permissions');
 const T = require('../tables');
+
+/** دوال الواجهة نفسها (src/lib/settlement.ts)، للتأكد أن العملية الرئيسية والواجهة على قاعدة واحدة */
+const settlementLib = (() => {
+  const out = require('esbuild').buildSync({
+    entryPoints: [require('path').join(__dirname, '../../src/lib/settlement.ts')], bundle: true, format: 'cjs', platform: 'node', write: false,
+  });
+  const mod = { exports: {} };
+  new Function('module', 'exports', out.outputFiles[0].text)(mod, mod.exports);
+  return mod.exports;
+})();
 
 function setup() {
   const db = new Database(':memory:');
@@ -95,10 +105,15 @@ function dayWith({ gross = 1000, before = [], contract = {} } = {}) {
   T.upsertRows(db, 'settlements', before);
   return db;
 }
-/** كما يفعل main.js: الصلاحية ثم الحفظ. الرفض يجب أن يكون FORBIDDEN لا خطأ قاعدة بيانات. */
+/**
+ * كما يفعل main.js: الصلاحية ثم الحفظ. الرفض يجب أن يكون FORBIDDEN لا خطأ قاعدة بيانات.
+ * السند الجديد يأخذ المعرّف الصحيح ليومه، حتى يكون سبب الرفض هو ما يختبره كل اختبار لا المعرّف.
+ */
 function submit(db, rows) {
   let accepted = 0;
-  for (const row of rows) {
+  for (const sent of rows) {
+    const stored = T.listRows(db, 'settlements');
+    const row = stored.some((s) => s.id === sent.id) ? sent : { ...sent, id: settlementLib.nextDailySettlementId('emp-a', String(sent.periodEnd), stored) };
     try {
       assertEmployeeMayWrite(db, sessionA, 'settlements', row);
     } catch (e) {
@@ -218,12 +233,7 @@ test('confirming works on rows as the renderer read them, including old rows wit
 });
 
 test('whatever the app builds for finish-day is accepted, exactly once', () => {
-  const { buildSync } = require('esbuild');
-  const path = require('path');
-  const out = buildSync({ entryPoints: [path.join(__dirname, '../../src/lib/settlement.ts')], bundle: true, format: 'cjs', platform: 'node', write: false });
-  const mod = { exports: {} };
-  new Function('module', 'exports', out.outputFiles[0].text)(mod, mod.exports);
-  const { buildRemainingDailySettlement } = mod.exports;
+  const { buildRemainingDailySettlement } = settlementLib;
 
   let seed = 20261224;
   const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
@@ -244,6 +254,7 @@ test('whatever the app builds for finish-day is accepted, exactly once', () => {
       const row = buildRemainingDailySettlement({ ...args, settlements: T.listRows(db, 'settlements'), voucherNo: `V${step}` });
       if (!row) continue;
       built += 1;
+      assertEmployeeMayWrite(db, sessionA, 'settlements', row);
       assert.equal(submit(db, [row]), 1, JSON.stringify(row));
       const total = due(db);
       const cents = Array.from({ length: 20 }, (_, i) => ({ ...row, id: `cent-${step}-${i}`, grossRevenue: 0.01, amount: 0.01 }));
@@ -253,6 +264,191 @@ test('whatever the app builds for finish-day is accepted, exactly once', () => {
     }
   }
   assert.ok(built > 800, `built ${built}`);
+});
+
+// ===== معرّف السند الجديد وبياناته =====
+const { nextDailySettlementId, buildRemainingDailySettlement, buildDayCloseSettlements, settledForDay } = settlementLib;
+const EMP_A = { id: 'emp-a', name: 'A', contract: { mode: 'percentage', commissionRate: 0.25 } };
+const BASE = `set-emp-a-${DAY}`;
+/** سند إنهاء الدوام كما تبنيه الواجهة من البيانات الحالية */
+const finishDay = (db, date = DAY) =>
+  buildRemainingDailySettlement({
+    employee: EMP_A, entries: T.listRows(db, 'financial_entries').filter((e) => e.employeeId === 'emp-a' && e.date === date),
+    settlements: T.listRows(db, 'settlements'), date, voucherNo: 'V', createdAt: new Date().toISOString(),
+  });
+const closeDay = (db, date = DAY) =>
+  buildDayCloseSettlements({ entries: T.listRows(db, 'financial_entries'), employees: [EMP_A], settlements: T.listRows(db, 'settlements'), date, now: new Date().toISOString() });
+/** كتابة الموظف كما في requireWrite داخل main.js */
+function write(db, table, row) {
+  validateRow(table, row);
+  assertEmployeeMayWrite(db, sessionA, table, row);
+  T.upsertRows(db, table, [row]);
+}
+
+test('a new settlement must carry the expected id of its day', () => {
+  const ids = [`${BASE}-1`, `${BASE}-2`, `${BASE}-0`, `${BASE} `, `set-emp-b-${DAY}`, 'set-emp-a-2026-12-25', `sal-emp-a-${DAY}`, 'x', ''];
+  for (const id of ids) {
+    const db = dayWith();
+    forbidden(() => write(db, 'settlements', voucher(0, { id })));
+  }
+  const db = dayWith();
+  write(db, 'settlements', voucher(0, { id: BASE }));
+  T.upsertRows(db, 'financial_entries', [entry({ id: 'e2', amount: 4 })]);
+  const second = { grossRevenue: 4, amount: 1 };
+  forbidden(() => write(db, 'settlements', voucher(1, { ...second, id: `${BASE}-2` })));
+  write(db, 'settlements', voucher(1, { ...second, id: `${BASE}-1` }));
+});
+
+test('a new settlement carries the real maker, name and time', () => {
+  const later = new Date(Date.now() + 60 * 60 * 1000).toISOString();
+  const bad = [
+    ...['emp-b', 'admin', 'system', '', null, undefined].map((createdBy) => ({ createdBy })),
+    ...['B', 'A ', '', null, undefined, ['A']].map((employeeName) => ({ employeeName })),
+    ...['', 'x', '1', '2026-12-24', '2026-12-55T10:00:00.000Z', later, 5, null, undefined].map((createdAt) => ({ createdAt })),
+  ];
+  for (const over of bad) {
+    const db = dayWith();
+    assert.equal(submit(db, [voucher(0, over)]), 0, JSON.stringify(over));
+  }
+  assert.equal(submit(dayWith(), [voucher(0)]), 1);
+});
+
+test('the day close never replaces a settlement, whatever ids are stored', () => {
+  const small = { grossRevenue: 100, amount: 25, status: 'paid' };
+  const cases = {
+    none: [],
+    normal: [BASE],
+    'saved ahead of its turn': [`${BASE}-1`],
+    'one deleted': [BASE, `${BASE}-2`],
+    'first ones deleted': [`${BASE}-2`],
+    'old random ids': ['set-1766570000000-ab12cd', 'v-7'],
+    'old and new': ['set-1766570000000-ab12cd', `${BASE}-1`],
+    'odd suffixes': [`${BASE}-x`, `${BASE}-01`, `${BASE}-99999999999999999999999`, `${BASE}-999999`],
+  };
+  for (const [name, ids] of Object.entries(cases)) {
+    const before = ids.map((id) => voucher(0, { ...small, id }));
+    const db = dayWith({ before });
+    for (let i = 0; i < 3; i++) {
+      T.upsertRows(db, 'financial_entries', [entry({ id: `more-${i}`, amount: 4 })]);
+      const stored = T.listRows(db, 'settlements');
+      const [row, ...rest] = closeDay(db);
+      assert.equal(rest.length, 0);
+      assert.ok(!stored.some((s) => s.id === row.id), `${name}: ${row.id}`);
+      // القاعدة نفسها في العملية الرئيسية: سند الموظف بهذا المعرّف مقبول
+      assert.equal(finishDay(db).id, row.id);
+      assertEmployeeMayWrite(db, sessionA, 'settlements', finishDay(db));
+      T.upsertRows(db, 'settlements', [row]);
+      const now = T.listRows(db, 'settlements');
+      for (const s of stored) assert.deepEqual(now.find((n) => n.id === s.id), s, name);
+      assert.equal(due(db), (1000 + 4 * (i + 1)) * 0.25, name);
+    }
+  }
+});
+
+test('an id taken by a colleague before the update does not block the employee', () => {
+  const db = dayWith({ before: [voucher(0, { id: BASE, employeeId: 'emp-b', employeeName: 'B' })] });
+  const row = finishDay(db);
+  assert.equal(row.id, `${BASE}-1`);
+  write(db, 'settlements', row);
+  assert.equal(T.listRows(db, 'settlements').length, 2);
+});
+
+// ===== تعديل المعاملات =====
+const entries = 'financial_entries';
+
+test('moving one entry between days cannot settle it more than once', () => {
+  const db = dayWith();
+  write(db, 'settlements', finishDay(db));
+  for (const date of ['2026-12-23', '2026-12-22']) {
+    forbidden(() => write(db, entries, entry({ amount: 1000, date })));
+    assert.equal(finishDay(db, date), null);
+  }
+  assert.equal(due(db), 250);
+});
+
+test('the date of a saved entry is fixed even before any settlement', () => {
+  const db = dayWith();
+  forbidden(() => write(db, entries, entry({ amount: 1000, date: '2026-12-23' })));
+});
+
+test('raise, settle, then lower again is refused', () => {
+  const db = dayWith();
+  write(db, entries, entry({ amount: 4000 }));
+  write(db, 'settlements', finishDay(db));
+  for (const status of ['pending', 'confirmed', 'paid']) {
+    T.upsertRows(db, 'settlements', [{ ...T.listRows(db, 'settlements')[0], status }]);
+    forbidden(() => write(db, entries, entry({ amount: 1000 })));
+    forbidden(() => write(db, entries, entry({ amount: 5000 })));
+  }
+  assert.equal(due(db), db.prepare('SELECT SUM(amount) AS s FROM financial_entries').get().s * 0.25);
+});
+
+test('only a commission settlement of the same employee and day freezes the amount', () => {
+  const others = [
+    voucher(1, { employeeId: 'emp-b' }), voucher(2, { periodStart: '2026-12-23', periodEnd: '2026-12-23' }), voucher(3, { type: 'daily_salary' }),
+  ];
+  write(dayWith({ before: others }), entries, entry({ amount: 900 }));
+  forbidden(() => write(dayWith({ before: [voucher(1, { grossRevenue: null })] }), entries, entry({ amount: 900 })));
+});
+
+test('details that do not change the commission stay editable after the settlement', () => {
+  const db = dayWith({ before: [voucher(0, { id: BASE })] });
+  const [saved] = T.listRows(db, entries);
+  write(db, entries, { ...saved, statement: 'x', notes: 'client', paymentMethod: 'card', serviceId: 's2', serviceName: 'S2', time: '11:00' });
+  const [after] = T.listRows(db, entries);
+  assert.deepEqual([after.statement, after.notes, after.paymentMethod, after.amount, after.date], ['x', 'client', 'card', 1000, DAY]);
+});
+
+test('an entry the admin deleted cannot be brought back by the employee on another day', () => {
+  const db = dayWith({ before: [voucher(0, { id: BASE })] });
+  T.deleteRows(db, entries, ['e1']);
+  for (const date of ['2026-12-23', DAY]) forbidden(() => write(db, entries, entry({ amount: 1000, date })));
+  write(db, entries, entry({ id: 'fresh', amount: 10 }));
+  T.upsertRows(db, entries, [entry({ amount: 1000 })]);
+  assert.equal(T.listRows(db, entries).length, 2);
+});
+
+test('the amount must be a real number', () => {
+  for (const table of [entries, 'expenses']) {
+    for (const amount of ['0x190', '0b11', '1e3', '400', ' 400 ', true, [400], {}, null, undefined, NaN, Infinity]) {
+      assert.throws(() => validateRow(table, entry({ amount })), (e) => e.code === 'INVALID_ROW', `${table} ${label(amount)}`);
+    }
+    for (const amount of [0.01, 400, 33.33, 1000000]) validateRow(table, entry({ amount }));
+  }
+});
+
+test('restoring an old backup still reads amounts saved as text', () => {
+  const db = setup();
+  T.replaceTable(db, entries, [entry({ amount: '400' }), entry({ id: 'e2', amount: '33.5' })], { enforceLock: false });
+  assert.deepEqual(T.listRows(db, entries).map((e) => e.amount).sort(), [33.5, 400]);
+});
+
+test('a normal working day: add, edit, finish, confirm, add, finish again, day close', () => {
+  const db = setup();
+  write(db, entries, entry({ amount: 900 }));
+  write(db, entries, entry({ amount: 1000 }));
+  const first = finishDay(db);
+  assert.equal(first.id, BASE);
+  write(db, 'settlements', first);
+  write(db, 'settlements', { ...first, status: 'confirmed', employeeConfirmedAt: new Date().toISOString() });
+  write(db, entries, entry({ id: 'e2', amount: 4 }));
+  write(db, 'settlements', finishDay(db));
+  assert.equal(finishDay(db), null);
+  write(db, entries, entry({ id: 'e3', amount: 96 }));
+  T.upsertRows(db, 'settlements', closeDay(db));
+  assert.deepEqual(closeDay(db), []);
+  const rows = T.listRows(db, 'settlements').sort((a, b) => a.id.localeCompare(b.id));
+  assert.deepEqual(rows.map((s) => [s.id, s.amount, s.status]), [[BASE, 250, 'confirmed'], [`${BASE}-1`, 1, 'pending'], [`${BASE}-2`, 24, 'pending']]);
+  assert.equal(settledForDay(rows, 'emp-a', DAY).amount, 1100 * 0.25);
+});
+
+test('two offline devices still build the same id', () => {
+  const [a, b] = [dayWith(), dayWith()];
+  assert.equal(finishDay(a).id, finishDay(b).id);
+  for (const db of [a, b]) T.upsertRows(db, 'settlements', [voucher(0, { id: `${BASE}-4`, grossRevenue: 10, amount: 2.5 })]);
+  assert.equal(finishDay(a).id, `${BASE}-5`);
+  assert.equal(finishDay(b).id, `${BASE}-5`);
+  assert.equal(nextDailySettlementId('emp-a', DAY, []), BASE);
 });
 
 test('the admin still saves old settlements as they are', () => {

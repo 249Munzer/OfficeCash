@@ -14,6 +14,14 @@ const os = require('os');
 const WebSocket = require('ws');
 
 const ROOT = path.join(__dirname, '..', '..');
+
+/** نفس الدوال التي تبني بها الشاشات سندات إنهاء الدوام وإقفال اليوم */
+function loadSettlementLib() {
+  const out = require('esbuild').buildSync({ entryPoints: [path.join(ROOT, 'src/lib/settlement.ts')], bundle: true, format: 'cjs', platform: 'node', write: false });
+  const mod = { exports: {} };
+  new Function('module', 'exports', out.outputFiles[0].text)(mod, mod.exports);
+  return mod.exports;
+}
 const ELECTRON = require(path.join(ROOT, 'node_modules', 'electron'));
 const PORT = 9300 + Math.floor(Math.random() * 500);
 const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'officecash-e2e-'));
@@ -143,15 +151,15 @@ async function main() {
     record('E2E-41', 'employee clocks in now', r.ok, r.error);
     r = await api(`upsertRecord('attendance', ${attRow({ clockIn: '00:01:00' })})`);
     record('E2E-42', 'employee cannot change a recorded clock-in', !r.ok && /FORBIDDEN/.test(r.error), r.error);
-    r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: 'set-x', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'paid', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
+    r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: `set-emp-a-${date}`, createdBy: 'emp-a', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'paid', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
     record('E2E-16', 'employee cannot create a paid settlement', !r.ok && /FORBIDDEN/.test(r.error), r.error);
-    r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: 'set-y', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 5000, commissionRate: 0.25, status: 'pending', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
+    r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: `set-emp-a-${date}`, createdBy: 'emp-a', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 5000, commissionRate: 0.25, status: 'pending', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
     record('E2E-17', 'employee cannot inflate a settlement amount', !r.ok && /FORBIDDEN/.test(r.error), r.error);
-    r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: `set-emp-a-${date}`, employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'pending', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
+    r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: `set-emp-a-${date}`, createdBy: 'emp-a', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'pending', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
     record('E2E-18', 'employee creates own pending settlement within commission', r.ok, r.error);
     const stored = async () => JSON.stringify((await api('getSettlements()')).value.map((s) => [s.id, s.amount, s.grossRevenue]));
     const one = JSON.stringify([[`set-emp-a-${date}`, 100, 400]]);
-    const again = (over) => JSON.stringify({ id: 'set-again', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'pending', voucherNo: 'v2', createdAt: new Date().toISOString(), ...over });
+    const again = (over) => JSON.stringify({ id: `set-emp-a-${date}-1`, createdBy: 'emp-a', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'pending', voucherNo: 'v2', createdAt: new Date().toISOString(), ...over });
     r = await api(`upsertRecord('settlements', ${again({ grossRevenue: '0x190' })})`);
     record('E2E-43', 'text revenue cannot settle the same day twice', !r.ok && /FORBIDDEN/.test(r.error) && (await stored()) === one, await stored());
     r = await api(`getSettlements().then((l) => window.electronAPI.upsertRecord('settlements', { ...l[0], amount: '9999abc' }))`);
@@ -202,6 +210,82 @@ async function main() {
     record('E2E-29', 'one closing per date', closings.ok && closings.value.filter((c) => c.date === date).length === 1);
     const ents = await api('getEntries()');
     record('E2E-30', 'only valid, permitted entries persisted', ents.ok && ents.value.length === 1 && ents.value[0].id === 'own-1', ents.ok ? String(ents.value.length) : ents.error);
+
+    // ===== سلامة السندات والمعاملات: يوم عمل كامل على أيام مفتوحة سابقة =====
+    const { buildRemainingDailySettlement, buildDayCloseSettlements } = loadSettlementLib();
+    const dayBefore = (n) => {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - n);
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    };
+    const [D1, D2, D3] = [dayBefore(1), dayBefore(2), dayBefore(3)];
+    const empA = { id: 'emp-a', name: 'A', contract: { mode: 'percentage', commissionRate: 0.25 } };
+    const save = (kind, row) => api(`upsertRecord('${kind}', ${typeof row === 'string' ? row : JSON.stringify(row)})`);
+    const refused = (x) => !x.ok && /FORBIDDEN/.test(x.error);
+    const vouchersOf = async (d) => (await api('getSettlements()')).value.filter((s) => s.periodEnd === d).sort((a, b) => a.id.localeCompare(b.id));
+    const entriesOf = async (d) => (await api('getEntries()')).value.filter((e) => e.date === d);
+    const finish = async (d) =>
+      buildRemainingDailySettlement({ employee: empA, entries: await entriesOf(d), settlements: (await api('getSettlements()')).value, date: d, voucherNo: 'V', createdAt: new Date().toISOString() });
+    const loginA = async () => (await api('authLogout()'), api(`authLoginEmployee('emp-a', '6284')`));
+    const loginAdmin = async () => (await api('authLogout()'), api(`authLoginAdmin('4826')`));
+
+    await loginA();
+    const day = (over) => entry({ id: 'day-1', date: D1, amount: 1000, ...over });
+    r = await save('entries', day({ amount: 900 }));
+    const edited = await save('entries', day({}));
+    record('E2E-46', 'employee adds and corrects an entry before settling', r.ok && edited.ok && (await entriesOf(D1))[0].amount === 1000, r.error || edited.error);
+    r = await save('entries', day({ date: D2 }));
+    const viaUpdate = await api(`updateEntry(${day({ date: D2 })})`);
+    record('E2E-47', 'employee cannot move a saved entry to another day', refused(r) && refused(viaUpdate) && (await entriesOf(D2)).length === 0, r.error);
+    const badAmounts = [];
+    for (const amount of ['0x190', '0b11', true, '400']) badAmounts.push(await save('entries', entry({ date: D1, amount })));
+    record('E2E-48', 'amounts that are not real numbers are refused', badAmounts.every((x) => !x.ok && /INVALID_ROW/.test(x.error)) && (await entriesOf(D1)).length === 1);
+
+    const first = await finish(D1);
+    const wrongIds = [];
+    for (const id of [`set-emp-a-${D1}-1`, `set-emp-b-${D1}`, `set-emp-a-${D2}`, 'set-any']) wrongIds.push(await save('settlements', { ...first, id }));
+    record('E2E-49', 'employee cannot choose a settlement id or take a colleague id', wrongIds.every(refused) && (await vouchersOf(D1)).length === 0, wrongIds.map((x) => x.error || 'saved').join(' | '));
+    const wrongMaker = [];
+    for (const over of [{ createdBy: 'admin' }, { employeeName: 'B' }, { createdAt: 'x' }, { createdAt: new Date(Date.now() + 86400000).toISOString() }]) wrongMaker.push(await save('settlements', { ...first, ...over }));
+    record('E2E-50', 'a settlement carries its real maker, name and time', wrongMaker.every(refused) && (await vouchersOf(D1)).length === 0, wrongMaker.map((x) => x.error || 'saved').join(' | '));
+    r = await save('settlements', first);
+    const confirmed = await save('settlements', { ...first, status: 'confirmed', employeeConfirmedAt: new Date().toISOString() });
+    record('E2E-51', 'the settlement the app builds is saved and confirmed', r.ok && confirmed.ok && (await vouchersOf(D1))[0].status === 'confirmed', r.error || confirmed.error);
+
+    r = await save('entries', day({ amount: 4000 }));
+    const lowered = await save('entries', day({ amount: 10 }));
+    const moved = await save('entries', day({ date: D2 }));
+    record('E2E-52', 'amount and date are fixed after the settlement', refused(r) && refused(lowered) && refused(moved) && (await entriesOf(D1))[0].amount === 1000);
+    r = await save('entries', day({ statement: 'fixed text', paymentMethod: 'card' }));
+    record('E2E-53', 'description and payment method stay editable', r.ok && (await entriesOf(D1))[0].paymentMethod === 'card', r.error);
+
+    await loginAdmin();
+    await save('settlements', { ...(await vouchersOf(D1))[0], status: 'paid', adminConfirmedAt: new Date().toISOString() });
+    await loginA();
+    r = await save('entries', entry({ id: 'day-2', date: D1, amount: 4 }));
+    const secondFinish = await save('settlements', await finish(D1));
+    await save('entries', entry({ id: 'day-3', date: D1, amount: 96 }));
+    record('E2E-54', 'employee adds after settling and settles the rest', r.ok && secondFinish.ok, r.error || secondFinish.error);
+    await loginAdmin();
+    const closeRows = async (d) => buildDayCloseSettlements({ entries: await entriesOf(d), employees: [empA], settlements: (await api('getSettlements()')).value, date: d, now: new Date().toISOString() });
+    for (const row of await closeRows(D1)) await save('settlements', row);
+    const v1 = await vouchersOf(D1);
+    record('E2E-55', 'day close keeps the paid settlement and the sum equals the commission', JSON.stringify(v1.map((s) => [s.amount, s.status])) === '[[250,"paid"],[1,"pending"],[24,"pending"]]' && (await closeRows(D1)).length === 0, JSON.stringify(v1.map((s) => [s.id, s.amount, s.status])));
+
+    // سند محفوظ من إصدار سابق بمعرّف يسبق دوره: الإقفال لا يستبدله
+    await save('entries', entry({ id: 'old-1', date: D3, amount: 1000 }));
+    await save('settlements', { ...first, id: `set-emp-a-${D3}-1`, periodStart: D3, periodEnd: D3, status: 'paid' });
+    await save('entries', entry({ id: 'old-2', date: D3, amount: 4 }));
+    for (const row of await closeRows(D3)) await save('settlements', row);
+    const v3 = await vouchersOf(D3);
+    record('E2E-56', 'day close does not replace a paid settlement saved ahead of its turn', JSON.stringify(v3.map((s) => [s.amount, s.status])) === '[[250,"paid"],[1,"pending"]]', JSON.stringify(v3.map((s) => [s.id, s.amount, s.status])));
+
+    await api(`deleteRecord('entries', 'day-2')`);
+    r = await save('entries', day({ amount: 700 }));
+    const adminMove = await save('entries', day({ amount: 700, date: D2 }));
+    record('E2E-57', 'admin edits amount and date freely', r.ok && adminMove.ok && (await entriesOf(D2))[0].amount === 700, r.error || adminMove.error);
+    await loginA();
+    r = await save('entries', entry({ id: 'day-2', date: D2, amount: 1000 }));
+    record('E2E-58', 'employee cannot bring back a deleted entry on another day', refused(r) && (await entriesOf(D2)).length === 1, r.error);
 
     // ===== حد المحاولات =====
     await api('authLogout()');

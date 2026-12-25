@@ -416,6 +416,16 @@ describe('منع الصرف المزدوج (تدقيق 2026-12)', () => {
     expect(a?.id).toBe(b?.id);
   });
 
+  it('لا يعيد معرّفاً مستعملاً حين يقل عدد السندات عن أعلى رقم', () => {
+    const stored = settlement({ id: 'set-emp-1-2026-08-06-1', status: 'paid' });
+    const args = { employees: [ahmed], settlements: [stored], date: '2026-08-06', now: '2026-08-06T20:00:00.000Z' };
+    const entries = [e('a', 1000), e('b', 4)];
+    const [closed] = buildDayCloseSettlements({ ...args, entries });
+    expect(closed).toMatchObject({ id: 'set-emp-1-2026-08-06-2', grossRevenue: 4, amount: 1 });
+    const days = findUnsettledDays(entries, [ahmed], [stored], '2026-08-07');
+    expect(approveUnsettledDays({ ...args, days, entries })[0].id).toBe('set-emp-1-2026-08-06-2');
+  });
+
   it('يعيد null حين لا يتبقى مستحق', () => {
     expect(
       buildRemainingDailySettlement({
