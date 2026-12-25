@@ -99,3 +99,109 @@ describe('SettlementsScreen — unsettled days', () => {
     expect(screen.queryByRole('region', { name: ar.unsettledDaysTitle })).toBeNull();
   });
 });
+
+const lastMonth = (() => {
+  const d = new Date();
+  d.setDate(0);
+  return getDateStringFrom(d);
+})();
+
+const settlement = (voucherNo: string, over: Partial<Settlement> = {}): Settlement => ({
+  id: voucherNo,
+  employeeId: 'emp-1',
+  employeeName: 'أحمد',
+  type: 'daily_commission',
+  periodStart: over.periodEnd ?? today,
+  periodEnd: today,
+  grossRevenue: 100,
+  amount: 25,
+  commissionRate: 0.25,
+  status: 'pending',
+  voucherNo,
+  createdAt: `${today}T17:00:00.000Z`,
+  createdBy: 'emp-1',
+  ...over,
+});
+
+describe('SettlementsScreen — history', () => {
+  it('defaults to this month and all statuses', () => {
+    render(ui({ settlements: [settlement('NOW'), settlement('PAID', { status: 'paid' }), settlement('OLD', { periodEnd: lastMonth, status: 'paid' })] }));
+    expect(screen.getByText('NOW')).toBeTruthy();
+    expect(screen.getByText('PAID')).toBeTruthy();
+    expect(screen.queryByText('OLD')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: ar.periodAll }));
+    expect(screen.getByText('OLD')).toBeTruthy();
+  });
+
+  it('announces unpaid dues outside the period and reveals them', () => {
+    render(ui({ settlements: [settlement('OLD', { periodEnd: lastMonth })] }));
+    expect(screen.queryByText('OLD')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: ar.showAllUnpaid }));
+    expect(screen.getByText('OLD')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: ar.showAllUnpaid })).toBeNull();
+  });
+
+  it('status filter shows only paid', () => {
+    render(ui({ settlements: [settlement('NOW'), settlement('PAID', { status: 'paid' })] }));
+    fireEvent.change(screen.getByLabelText(ar.status), { target: { value: 'paid' } });
+    expect(screen.queryByText('NOW')).toBeNull();
+    expect(screen.getByText('PAID')).toBeTruthy();
+  });
+
+  it('employee totals reflect current filter', () => {
+    render(
+      ui({
+        settlements: [
+          settlement('A', { amount: 10 }),
+          settlement('B', { amount: 5, status: 'confirmed' }),
+          settlement('C', { amount: 7, employeeId: 'emp-2', employeeName: 'سارة' }),
+        ],
+      })
+    );
+    const totals = screen.getByRole('list', { name: ar.totalsTitle });
+    expect(within(totals).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(totals).getAllByRole('listitem')[0].textContent).toContain('15');
+    fireEvent.change(screen.getByLabelText(ar.employee), { target: { value: 'emp-2' } });
+    expect(within(totals).getAllByRole('listitem')).toHaveLength(1);
+    expect(totals.textContent).toContain('سارة');
+  });
+
+  it('clicking a voucher opens detail with its entries', () => {
+    render(
+      ui({
+        settlements: [settlement('V-1')],
+        entries: [entry('a', today), entry('b', today, { serviceName: 'طباعة', amount: 40 }), entry('c', today, { employeeId: 'emp-2', serviceName: 'تصوير' })],
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: /V-1/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('V-1')).toBeTruthy();
+    expect(within(dialog).getByText('ترجمة')).toBeTruthy();
+    expect(within(dialog).getByText('طباعة')).toBeTruthy();
+    expect(within(dialog).queryByText('تصوير')).toBeNull();
+    expect(within(dialog).getAllByText('—')).toHaveLength(2);
+    expect(within(dialog).queryByText(ar.detailSharedDayNote)).toBeNull();
+  });
+
+  it('notes when several vouchers share the day', () => {
+    render(ui({ settlements: [settlement('V-1'), settlement('V-2')] }));
+    fireEvent.click(screen.getByRole('button', { name: /V-1/ }));
+    expect(screen.getByText(ar.detailSharedDayNote)).toBeTruthy();
+  });
+
+  it('pay from detail marks paid', async () => {
+    const onUpdate = vi.fn();
+    render(ui({ settlements: [settlement('V-1')], onUpdateSettlement: onUpdate }));
+    fireEvent.click(screen.getByRole('button', { name: /V-1/ }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: ar.confirmDisbursementBtn }));
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.click(await screen.findByRole('button', { name: ar.markPaidBtn }));
+    expect(onUpdate.mock.calls[0][0]).toMatchObject({ id: 'V-1', status: 'paid', adminConfirmedAt: expect.any(String) });
+  });
+
+  it('paid voucher offers no payout', () => {
+    render(ui({ settlements: [settlement('V-1', { status: 'paid' })] }));
+    fireEvent.click(screen.getByRole('button', { name: /V-1/ }));
+    expect(screen.queryByRole('button', { name: ar.confirmDisbursementBtn })).toBeNull();
+  });
+});

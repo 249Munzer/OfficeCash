@@ -4,34 +4,28 @@
  */
 
 /**
- * شاشة المستحقات والتصفية — لإدارة المكتب:
- * تعرض المستحقات المعلّقة (قيد الانتظار / مؤكَّدة الاستلام) والمصروفة،
- * مع زر «تأكيد الصرف / الخصم» لكل تصفية غير مدفوعة ورقم توثيقي لكل منها.
- * التصفية غير المؤكَّدة لا تُخصم من الحسابات إطلاقاً.
- * @component
- * @param {Object} props
- * @param {Settlement[]} props.settlements - كل التصفيات
- * @param {FinancialEntry[]} props.entries - كل المعاملات (لاكتشاف الأيام غير المُصفّاة)
- * @param {Function} props.onAddSettlement - إضافة تصفية معتمدة
- * @param {Employee[]} props.employees - لأسماء الموظفين
- * @param {OfficeSettings} props.settings - لغة/عملة
- * @param {Function} props.onUpdateSettlement - تحديث تصفية (تأكيد الصرف)
+ * شاشة المستحقات — لإدارة المكتب:
+ * - أيام سابقة غير مُصفّاة يعتمدها المدير.
+ * - سجل كامل بفلاتر (موظف/فترة/حالة) ومجموع لكل موظف، وتفاصيل لكل سند.
+ * التصفية غير المصروفة لا تُخصم من الحسابات حتى «تأكيد الصرف».
  */
-import React, { useMemo, useState } from 'react';
-import {
-  Wallet,
-  CheckCircle2,
-  Clock,
-  Receipt,
-  Banknote,
-  Search,
-} from 'lucide-react';
-import { Settlement, Employee, FinancialEntry, OfficeSettings, SettlementStatus } from '../types';
+import React, { useCallback, useMemo, useState } from 'react';
+import { Search } from 'lucide-react';
+import { Settlement, Employee, FinancialEntry, OfficeSettings } from '../types';
 import { formatCurrency, formatShortDate, getTodayDateString } from '../lib/formatters';
-import { UnsettledDay, approveUnsettledDays, findUnsettledDays } from '../lib/settlement';
+import { UnsettledDay, approveUnsettledDays, findUnsettledDays, round2 } from '../lib/settlement';
+import {
+  DEFAULT_SETTLEMENT_FILTER,
+  SettlementFilter,
+  SettlementPeriod,
+  filterSettlements,
+  totalsByEmployee,
+} from '../lib/settlementFilters';
 import { makeT } from '../lib/i18n';
 import { useToast } from './Toast';
 import { ConfirmModal } from './ConfirmModal';
+import { SettlementDetailModal } from './SettlementDetailModal';
+import { SettlementStatusBadge } from './SettlementStatusBadge';
 import { UnsettledDaysCard } from './UnsettledDaysCard';
 
 interface SettlementsScreenProps {
@@ -43,11 +37,9 @@ interface SettlementsScreenProps {
   onAddSettlement: (settlement: Settlement) => void;
 }
 
-const statusBadgeClass: Record<SettlementStatus, string> = {
-  pending: 'bg-amber-50 text-amber-700 border-amber-200',
-  confirmed: 'bg-blue-50 text-blue-700 border-blue-200',
-  paid: 'bg-emerald-50 text-emerald-700 border-emerald-200',
-};
+const PAGE_SIZE = 100;
+const sumAmount = (list: Settlement[]) => round2(list.reduce((sum, s) => sum + s.amount, 0));
+const fieldCls = 'border border-slate-200 rounded-xl px-3 py-2 text-sm bg-white text-slate-900';
 
 export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   settlements,
@@ -59,42 +51,48 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
 }) => {
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
+  const money = (n: number) => formatCurrency(n, settings.currency, lang);
   const { showSuccess } = useToast();
+  const today = getTodayDateString();
 
-  const [search, setSearch] = useState<string>('');
+  const [filter, setFilter] = useState<SettlementFilter>(DEFAULT_SETTLEMENT_FILTER);
+  const [search, setSearch] = useState('');
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
+  const [detailId, setDetailId] = useState<string | null>(null);
   const [payingSettlement, setPayingSettlement] = useState<Settlement | null>(null);
 
-  const empName = (id: string) => employees.find((e) => e.id === id)?.name ?? id;
+  const patchFilter = (patch: Partial<SettlementFilter>) => {
+    setFilter((f) => ({ ...f, ...patch }));
+    setVisibleCount(PAGE_SIZE);
+  };
 
-  const unpaid = useMemo(
-    () =>
-      settlements
-        .filter((s) => s.status !== 'paid')
-        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
-    [settlements]
-  );
+  const nameById = useMemo(() => new Map(employees.map((e) => [e.id, e.name])), [employees]);
+  const empName = (s: { employeeId: string; employeeName: string }) => nameById.get(s.employeeId) ?? s.employeeName;
 
-  const paid = useMemo(
-    () =>
-      settlements
-        .filter((s) => s.status === 'paid')
-        .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1)),
-    [settlements]
-  );
-
-  const filteredUnpaid = unpaid.filter(
-    (s) =>
-      empName(s.employeeId).toLowerCase().includes(search.toLowerCase()) ||
-      s.voucherNo.toLowerCase().includes(search.toLowerCase())
-  );
-
-  const totalUnpaid = unpaid.reduce((sum, s) => sum + s.amount, 0);
-
-  const today = getTodayDateString();
   const unsettled = useMemo(
     () => findUnsettledDays(entries, employees, settlements, today),
     [entries, employees, settlements, today]
   );
+  const unpaid = useMemo(() => settlements.filter((s) => s.status !== 'paid'), [settlements]);
+
+  const inFilter = useMemo(() => filterSettlements(settlements, filter, today), [settlements, filter, today]);
+  const query = search.trim().toLowerCase();
+  const shown = query
+    ? inFilter.filter((s) => empName(s).toLowerCase().includes(query) || s.voucherNo.toLowerCase().includes(query))
+    : inFilter;
+  const totals = totalsByEmployee(shown);
+
+  // مستحقات غير مصروفة تخفيها الفترة المختارة: يُنبَّه المدير لها كي لا تُنسى
+  const hiddenUnpaid = useMemo(() => {
+    if (filter.status === 'paid' || filter.period === 'all') return [];
+    const visible = new Set(filterSettlements(settlements, filter, today).map((s) => s.id));
+    return filterSettlements(settlements, { ...filter, period: 'all' }, today).filter(
+      (s) => s.status !== 'paid' && !visible.has(s.id)
+    );
+  }, [settlements, filter, today]);
+
+  const detail = detailId ? settlements.find((s) => s.id === detailId) ?? null : null;
+  const closeDetail = useCallback(() => setDetailId(null), []);
 
   const handleApprove = (days: UnsettledDay[]) => {
     const created = approveUnsettledDays({ days, entries, employees, settlements, now: new Date().toISOString() });
@@ -113,164 +111,201 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
     setPayingSettlement(null);
   };
 
-  const renderRow = (s: Settlement, withPayAction: boolean) => (
-    <div
-      key={s.id}
-      className="p-4 bg-white rounded-2xl border border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-    >
-      <div className="space-y-1.5 min-w-0">
-        <div className="flex items-center gap-2 flex-wrap">
-          <span
-            className="w-9 h-9 rounded-xl flex items-center justify-center text-white font-extrabold text-sm shrink-0"
-            style={{ backgroundColor: employees.find((e) => e.id === s.employeeId)?.color || '#2563eb' }}
-          >
-            {empName(s.employeeId).charAt(0)}
-          </span>
-          <div>
-            <div className="text-sm font-bold text-slate-900">{empName(s.employeeId)}</div>
-            <div className="text-xs text-slate-400 flex items-center gap-1.5 flex-wrap">
-              <span className="font-mono">{s.voucherNo}</span>
-              <span>·</span>
-              <span>{t('settlementTypeDaily')}</span>
-              <span>·</span>
-              <span>{formatShortDate(s.periodEnd, lang)}</span>
-              <span>·</span>
-              <span dir="ltr">{Math.round(s.commissionRate * 100)}%</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-3 text-xs text-slate-500 flex-wrap">
-          <span className="flex items-center gap-1">
-            <Receipt className="w-3.5 h-3.5 text-slate-400" />
-            {t('grossRevenueColon')}
-            <strong className="text-slate-700 dir-ltr">
-              {formatCurrency(s.grossRevenue, settings.currency, lang)}
-            </strong>
-          </span>
-          <span
-            className={`text-xs px-2 py-0.5 rounded-full font-bold border ${statusBadgeClass[s.status]}`}
-          >
-            {s.status === 'pending'
-              ? t('settlementStatusPending')
-              : s.status === 'confirmed'
-              ? t('settlementStatusConfirmed')
-              : t('settlementStatusPaid')}
-          </span>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between sm:justify-end gap-3 shrink-0">
-        <div className="text-left">
-          <span className="block text-xs text-slate-400 font-medium">{t('dueAmountColon')}</span>
-          <span className="text-lg font-black text-slate-900 dir-ltr">
-            {formatCurrency(s.amount, settings.currency, lang)}
-          </span>
-        </div>
-        {withPayAction && (
-          <button
-            onClick={() => setPayingSettlement(s)}
-            className="bg-emerald-600 hover:bg-emerald-500 text-white px-3.5 py-2 rounded-xl text-xs font-extrabold transition-all flex items-center gap-1.5 active:scale-95 cursor-pointer"
-          >
-            <Banknote className="w-3.5 h-3.5" />
-            <span>{t('confirmDisbursementBtn')}</span>
-          </button>
-        )}
-      </div>
-    </div>
-  );
+  const periods: [SettlementPeriod, string][] = [
+    ['week', t('periodWeek')],
+    ['month', t('periodMonth')],
+    ['all', t('periodAll')],
+    ['custom', t('periodCustom')],
+  ];
 
   return (
     <div className="space-y-6">
-      <UnsettledDaysCard days={unsettled} settings={settings} onApprove={handleApprove} />
-
-      {/* Header */}
-      <div className="bg-blue-800 rounded-xl p-6 text-white relative overflow-hidden">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-white/15 border border-white/20 flex items-center justify-center">
-              <Wallet className="w-7 h-7" />
-            </div>
-            <div>
-              <h2 className="text-xl font-black">{t('settlements')}</h2>
-              <p className="text-xs text-blue-100/80 mt-1">{t('settlementsSubtitle')}</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <div className="bg-white/15 border border-white/20 px-4 py-2 rounded-2xl text-right">
-              <span className="block text-xs text-blue-100/80 font-medium">{t('notificationPendingDues', { count: unpaid.length })}</span>
-              <span className="text-xl font-black dir-ltr">
-                {formatCurrency(totalUnpaid, settings.currency, lang)}
-              </span>
-            </div>
-          </div>
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h2 className="text-xl font-black text-slate-900">{t('settlements')}</h2>
+          <p className="text-sm text-slate-500 mt-1">{t('settlementsSubtitle')}</p>
+        </div>
+        <div className="sm:text-end">
+          <span className="block text-xs text-slate-500">{t('notificationPendingDues', { count: unpaid.length })}</span>
+          <span className="text-3xl font-black text-slate-900 tabular-nums">{money(sumAmount(unpaid))}</span>
         </div>
       </div>
 
-      {/* Pending / Unpaid Settlements */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
-          <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-            <Clock className="w-4 h-4 text-amber-500" />
-            <span>{t('notificationPendingDues', { count: unpaid.length })}</span>
-          </h3>
-          <div className="relative w-56">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute right-3 top-2.5" />
+      <UnsettledDaysCard days={unsettled} settings={settings} onApprove={handleApprove} />
+
+      <section className="bg-white rounded-2xl border border-slate-200">
+        <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
+          <div className="flex flex-wrap gap-1.5">
+            {periods.map(([value, label]) => (
+              <button
+                key={value}
+                aria-pressed={filter.period === value}
+                onClick={() => patchFilter({ period: value })}
+                className={`px-3.5 py-2 rounded-xl text-sm font-bold border cursor-pointer ${
+                  filter.period === value
+                    ? 'bg-blue-600 border-blue-600 text-white'
+                    : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {filter.period === 'custom' && (
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="date"
+                aria-label={t('fromDate')}
+                value={filter.from ?? ''}
+                onChange={(e) => patchFilter({ from: e.target.value })}
+                className={fieldCls}
+              />
+              <span className="text-slate-500">–</span>
+              <input
+                type="date"
+                aria-label={t('toDate')}
+                value={filter.to ?? ''}
+                onChange={(e) => patchFilter({ to: e.target.value })}
+                className={fieldCls}
+              />
+            </div>
+          )}
+
+          <select
+            aria-label={t('employee')}
+            value={filter.employeeId}
+            onChange={(e) => patchFilter({ employeeId: e.target.value })}
+            className={fieldCls}
+          >
+            <option value="all">{t('allEmployees')}</option>
+            {employees.map((e) => (
+              <option key={e.id} value={e.id}>{e.name}</option>
+            ))}
+          </select>
+
+          <select
+            aria-label={t('status')}
+            value={filter.status}
+            onChange={(e) => patchFilter({ status: e.target.value as SettlementFilter['status'] })}
+            className={fieldCls}
+          >
+            <option value="all">{t('filterStatusAll')}</option>
+            <option value="unpaid">{t('totalsUnpaid')}</option>
+            <option value="pending">{t('settlementStatusPending')}</option>
+            <option value="confirmed">{t('settlementStatusConfirmed')}</option>
+            <option value="paid">{t('settlementStatusPaid')}</option>
+          </select>
+
+          <div className="relative flex-1 min-w-48">
+            <Search className="w-4 h-4 text-slate-400 absolute start-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('searchPlaceholder')}
-              className="w-full pl-3 pr-8 py-2 bg-white border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setVisibleCount(PAGE_SIZE);
+              }}
+              placeholder={t('settlementSearchPlaceholder')}
+              className={`${fieldCls} w-full ps-9`}
             />
           </div>
         </div>
 
-        {filteredUnpaid.length === 0 ? (
-          <div className="text-center py-12 text-slate-400 space-y-2 border border-dashed border-slate-200 rounded-2xl bg-white">
-            <CheckCircle2 className="w-10 h-10 mx-auto text-emerald-400" />
-            <p className="text-sm font-bold">{t('noPendingSettlements')}</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {filteredUnpaid.map((s) => renderRow(s, true))}
-          </div>
-        )}
-      </div>
-
-      {/* Settlement History */}
-      <div className="space-y-3">
-        <h3 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-          <Receipt className="w-4 h-4 text-blue-500" />
-          <span>{t('settlementHistoryTitle')}</span>
-          <span className="text-xs text-slate-400 font-medium">({paid.length})</span>
-        </h3>
-        {paid.length === 0 ? (
-          <div className="text-center py-8 text-slate-400 space-y-2 border border-dashed border-slate-200 rounded-2xl bg-white">
-            <Receipt className="w-8 h-8 mx-auto text-slate-300" />
-            <p className="text-xs font-medium">{t('noSettlementsYet')}</p>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            {paid.map((s) => renderRow(s, false))}
+        {hiddenUnpaid.length > 0 && (
+          <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-2 bg-amber-50 border-b border-amber-200 text-sm text-amber-700">
+            <span>{t('hiddenUnpaidNotice', { count: hiddenUnpaid.length, total: money(sumAmount(hiddenUnpaid)) })}</span>
+            <button
+              onClick={() => {
+                patchFilter({ period: 'all', status: 'unpaid' });
+                setSearch('');
+              }}
+              className="font-bold underline cursor-pointer"
+            >
+              {t('showAllUnpaid')}
+            </button>
           </div>
         )}
-      </div>
 
-      {/* Confirm Disbursement Modal */}
+        {totals.length > 0 && (
+          <ul aria-label={t('totalsTitle')} className="p-4 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-x-8 gap-y-4 border-b border-slate-200">
+            {totals.map((row) => (
+              <li key={row.employeeId} className="min-w-0">
+                <div className="text-sm text-slate-600 truncate" title={empName(row)}>{empName(row)}</div>
+                <div className="text-xl font-black text-slate-900 tabular-nums">{money(row.unpaid)}</div>
+                <div className="text-xs text-slate-500">
+                  {t('totalsUnpaid')} · {t('totalsPaid')} {money(row.paid)} · {t('totalsAll')} {money(row.total)}
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {shown.length === 0 ? (
+          <p className="py-12 px-4 text-center text-sm text-slate-500">{t('noSettlementsInFilter')}</p>
+        ) : (
+          <ul className="divide-y divide-slate-100">
+            {shown.slice(0, visibleCount).map((s) => (
+              <li key={s.id} className="flex flex-col sm:flex-row sm:items-center gap-3 px-4 py-3 hover:bg-slate-50">
+                <button onClick={() => setDetailId(s.id)} className="flex-1 min-w-0 flex items-center justify-between gap-3 text-start cursor-pointer">
+                  <span className="min-w-0">
+                    <span className="flex items-center gap-2 flex-wrap">
+                      <span className="text-sm font-bold text-slate-900 truncate">{empName(s)}</span>
+                      <SettlementStatusBadge status={s.status} language={lang} />
+                    </span>
+                    <span className="mt-1 flex items-center gap-2 flex-wrap text-xs text-slate-500">
+                      <span>{formatShortDate(s.periodEnd, lang)}</span>
+                      <span className="font-mono" dir="ltr">{s.voucherNo}</span>
+                    </span>
+                  </span>
+                  <span className="text-lg font-black text-slate-900 tabular-nums shrink-0">{money(s.amount)}</span>
+                </button>
+                {s.status !== 'paid' && (
+                  <button
+                    onClick={() => setPayingSettlement(s)}
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl text-sm font-bold shrink-0 cursor-pointer"
+                  >
+                    {t('confirmDisbursementBtn')}
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
+
+        {shown.length > visibleCount && (
+          <button
+            onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}
+            className="w-full py-3 text-sm font-bold text-slate-600 hover:bg-slate-100 border-t border-slate-200 rounded-b-2xl cursor-pointer"
+          >
+            {t('showMoreCount', { count: shown.length - visibleCount })}
+          </button>
+        )}
+      </section>
+
+      {detail && (
+        <SettlementDetailModal
+          settlement={detail}
+          entries={entries
+            .filter((e) => e.employeeId === detail.employeeId && e.date >= detail.periodStart && e.date <= detail.periodEnd)
+            .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))}
+          siblings={settlements.filter(
+            (s) => s.id !== detail.id && s.employeeId === detail.employeeId && s.periodEnd === detail.periodEnd
+          )}
+          employees={employees}
+          settings={settings}
+          onClose={closeDetail}
+          onPay={() => {
+            setDetailId(null);
+            setPayingSettlement(detail);
+          }}
+        />
+      )}
+
       <ConfirmModal
         isOpen={!!payingSettlement}
         title={t('confirmDisbursementBtn')}
-        message={
-          payingSettlement
-            ? `${empName(payingSettlement.employeeId)} — ${payingSettlement.voucherNo} — ${formatCurrency(
-                payingSettlement.amount,
-                settings.currency,
-                lang
-              )}`
-            : ''
-        }
+        message={payingSettlement ? `${empName(payingSettlement)} — ${payingSettlement.voucherNo} — ${money(payingSettlement.amount)}` : ''}
         language={lang}
         confirmText={t('markPaidBtn')}
         isDanger={false}
