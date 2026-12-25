@@ -7,6 +7,7 @@ import {
   missingSalaryStart,
   payableSalaryCount,
   salaryChangeBlock,
+  salaryLostByStart,
   salaryStartOnSave,
   toggleEmployeeActive,
 } from './salary';
@@ -117,6 +118,43 @@ describe('salary contract changes', () => {
     const raise = (e: Employee) => salaryChangeBlock(e, { ...e.contract!, salaryAmount: 4000 }, [], [], TODAY);
     expect(raise(emp({}))).toBeNull();
     expect(raise(emp({ salaryFrom: '2026-11-01' }))).toMatchObject({ amount: 3100 });
+  });
+
+  it('reports the unpaid salary that a new start date would drop', () => {
+    const e = emp({ salaryFrom: '2026-11-01' }); // 3100 + 2400
+    expect(salaryLostByStart(e, '2026-12-01', [], [], TODAY)).toBe(3100);
+    expect(salaryLostByStart(e, '2026-12-11', [], [], TODAY)).toBe(4100);
+    expect(salaryLostByStart(e, undefined, [], [], TODAY)).toBe(5600); // يشمل أجر اليوم الجاري
+    expect(salaryLostByStart(e, '2026-11-01', [], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(e, '2026-10-01', [], [], TODAY)).toBe(0);
+  });
+
+  it('counts the running day as lost when the start moves past it', () => {
+    const working = att(TODAY, { clockOut: undefined, status: 'working' });
+    const daily = emp({ salaryCycle: 'daily', salaryAmount: 100, salaryFrom: TODAY });
+    expect(salaryLostByStart(daily, '2026-12-26', [], [working], TODAY)).toBe(100);
+    expect(salaryLostByStart(daily, undefined, [], [working], TODAY)).toBe(100);
+    expect(salaryLostByStart(daily, '2026-12-26', [], [att(TODAY)], TODAY)).toBe(100);
+    expect(salaryLostByStart(daily, '2026-12-26', [], [], TODAY)).toBe(0); // لم يحضر
+    expect(salaryLostByStart(emp({ salaryFrom: TODAY }), '2026-12-26', [], [], TODAY)).toBe(100);
+    expect(salaryLostByStart(emp({ salaryCycle: 'weekly', salaryAmount: 700, salaryFrom: TODAY }), '2026-12-26', [], [], TODAY)).toBe(100);
+  });
+
+  it('keeps the running day when the start moves to today, and never asks for an earlier date', () => {
+    const attendance = [att('2026-12-24'), att(TODAY, { clockOut: undefined, status: 'working' })];
+    for (const [salaryCycle, salaryAmount] of [['daily', 100], ['weekly', 700], ['monthly', 3100]] as const) {
+      const e = emp({ salaryCycle, salaryAmount, salaryFrom: '2026-12-24' });
+      expect(salaryLostByStart(e, TODAY, [], attendance, TODAY)).toBe(100); // أمس فقط
+      expect(salaryLostByStart(e, '2026-12-20', [], attendance, TODAY)).toBe(0);
+    }
+  });
+
+  it('loses nothing when the skipped days are already in a voucher or never had a salary', () => {
+    const e = emp({ salaryFrom: '2026-11-01' });
+    expect(salaryLostByStart(e, '2026-12-01', [sal('2026-11-01', '2026-11-30')], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(emp({ salaryFrom: undefined }), '2026-12-01', [], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(emp({ mode: 'percentage' }), '2026-12-20', [], [], TODAY)).toBe(0);
+    expect(salaryLostByStart(undefined, TODAY, [], [], TODAY)).toBe(0);
   });
 
   it('starts a new salary today unless a date is chosen, and leaves old contracts undated', () => {

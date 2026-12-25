@@ -197,6 +197,24 @@ export function salaryChangeBlock(
   return open.length > 0 ? { amount: round2(open.reduce((sum, d) => sum + d.amount, 0)) } : null;
 }
 
+/**
+ * مجموع الراتب غير المصفّى الذي يسقط من المستحقات لو صار هذا تاريخ البداية (بلا تاريخ: يسقط كله).
+ * يُقاس كما سيكون غداً، حتى يدخل أجر اليوم الجاري الذي لم ينتهِ بعد.
+ */
+export function salaryLostByStart(
+  original: Employee | undefined,
+  nextStart: string | undefined,
+  settlements: Settlement[],
+  attendance: AttendanceRecord[],
+  today: string
+): number {
+  if (!original?.contract) return 0;
+  const tomorrow = addDays(today, 1);
+  const owed = (salaryFrom: string | undefined) =>
+    duesOf({ ...original, contract: { ...original.contract!, salaryFrom } }, settlements, attendance, tomorrow).reduce((sum, d) => sum + d.amount, 0);
+  return Math.max(0, round2(owed(original.contract.salaryFrom) - owed(nextStart)));
+}
+
 /** تاريخ بدء الراتب عند حفظ العقد. العقد القديم بلا تاريخ يبقى كذلك حتى يحدده المدير. */
 export function salaryStartOnSave(
   previous: EmployeeContract | undefined,

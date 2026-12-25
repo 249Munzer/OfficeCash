@@ -7,9 +7,15 @@
  */
 
 const { ForbiddenError } = require('./auth');
-const { readBreaks } = require('./tables');
+const { encodeRow, readBreaks } = require('./tables');
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+/** أكبر من خطأ جمع الكسور العشرية وأصغر بكثير من الهللة */
+const SUM_ERROR = 1e-6;
+
+/** مبلغ مالي حقيقي: رقم (لا نص يشبه الرقم)، هللة على الأقل، وبخانتين عشريتين. */
+const isMoney = (v) => typeof v === 'number' && Number.isFinite(v) && v >= 0.01 && round2(v) === v;
 
 function getRow(db, table, id) {
   return db.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id);
@@ -107,32 +113,52 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
     if (existing) {
       if (existing.employeeId !== self) deny('not-own');
       // التعديل الوحيد المسموح للموظف: تأكيد استلام تصفية لم تُصرف بعد
+      // مقارنة صارمة بلا تحويل أنواع، للقيمة الواردة ولما سيُخزَّن منها (encodeRow يقرأ '9999abc' رقماً)
+      const stored = encodeRow(table, row);
       for (const f of SETTLEMENT_IMMUTABLE) {
-        const a = existing[f] === undefined ? null : existing[f];
-        const b = row[f] === undefined ? null : row[f];
-        if (f === 'amount' || f === 'grossRevenue' || f === 'commissionRate') {
-          if (Math.abs(Number(a || 0) - Number(b || 0)) > 0.0001) deny(`immutable:${f}`);
-        } else if (a !== b) deny(`immutable:${f}`);
+        const before = existing[f] ?? null;
+        if ((row[f] ?? null) !== before) deny(`immutable:${f}`);
+        // سند قديم بلا createdAt: التخزين يملؤه بوقت الحفظ
+        if (stored[f] !== before && !(f === 'createdAt' && before === null)) deny(`immutable:${f}`);
       }
-      if (row.status === existing.status && (row.employeeConfirmedAt || null) === (existing.employeeConfirmedAt || null)) return;
-      if (existing.status !== 'pending' || row.status !== 'confirmed' || !row.employeeConfirmedAt) deny('status');
+      if (row.status === existing.status && (row.employeeConfirmedAt ?? null) === (existing.employeeConfirmedAt ?? null)) return;
+      if (existing.status !== 'pending' || row.status !== 'confirmed') deny('status');
+      if (typeof row.employeeConfirmedAt !== 'string' || !Number.isFinite(Date.parse(row.employeeConfirmedAt))) deny('employeeConfirmedAt');
       return;
     }
-    // تصفية جديدة من الموظف (إنهاء الدوام): معلّقة، بلا تأكيد صرف، وبمبلغ لا يتجاوز نسبته من معاملاته
-    if (row.status !== 'pending' || row.adminConfirmedAt) deny('status');
+    // تصفية جديدة من الموظف (إنهاء الدوام): معلّقة، بلا تأكيد استلام أو صرف، وعن إيراد لم يدخل في سند
+    if (row.status !== 'pending' || !isMissing(row.adminConfirmedAt) || !isMissing(row.employeeConfirmedAt)) deny('status');
     if (row.type !== 'daily_commission' || row.periodStart !== row.periodEnd) deny('type');
+    if (!isCalendarDate(row.periodEnd)) deny('date');
     const emp = getRow(db, 'employees', self);
     if (!emp) deny('employee');
     const contract = parseContract(emp.contract);
     if (!eligible(contract)) deny('not-eligible');
+    if (contract.commissionFrom && row.periodEnd < contract.commissionFrom) deny('before-commission');
+    const rate = commissionRate(contract);
+    if (row.commissionRate !== rate) deny('commissionRate');
+    if (!isMoney(row.grossRevenue)) deny('grossRevenue');
+    if (!isMoney(row.amount)) deny('amount');
+
+    let settled = 0;
+    for (const s of db
+      .prepare("SELECT grossRevenue, amount FROM settlements WHERE employeeId = ? AND type = 'daily_commission' AND periodEnd = ?")
+      .all(self, row.periodEnd)) {
+      // سند إيراده نص أو فارغ أو صفر لا يُعرف ما غطّاه: عدّه صفراً يصفّي اليوم مرتين
+      if (!(typeof s.grossRevenue === 'number' && s.grossRevenue > 0) || typeof s.amount !== 'number') deny('unreadable-settlement');
+      settled += s.grossRevenue;
+    }
     const gross = db
       .prepare('SELECT COALESCE(SUM(amount), 0) AS s FROM financial_entries WHERE employeeId = ? AND date = ?')
       .get(self, row.periodEnd).s;
-    const already = db
-      .prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM settlements WHERE employeeId = ? AND type = 'daily_commission' AND periodEnd = ? AND id != ?")
-      .get(self, row.periodEnd, row.id).s;
-    const allowed = round2(gross * commissionRate(contract)) - already;
-    if (!(Number(row.amount) > 0) || Number(row.amount) > allowed + 0.01) deny('amount');
+    // SUM والواجهة يجمعان بترتيب مختلف، فقد يختلف التدوير عند نصف الهللة. الحد على مجموع اليوم كله فلا يتراكم.
+    const remaining = (e) => round2(round2(gross + e) - round2(settled - e));
+    if (row.grossRevenue > remaining(SUM_ERROR)) deny('grossRevenue');
+    // تقريب المبلغ لأعلى لمن يصفّي الباقي كله (كما في buildRemainingDailySettlement)؛
+    // الجزء يُقرَّب لأسفل، وإلا ربح تقسيم اليوم إلى سندات صغيرة نصف هللة من كل سند
+    const commission = row.grossRevenue * rate;
+    const allowed = row.grossRevenue >= remaining(-SUM_ERROR) ? round2(commission) : Math.floor(commission * 100 + SUM_ERROR) / 100;
+    if (row.amount > allowed) deny('amount');
     return;
   }
 

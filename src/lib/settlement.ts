@@ -130,7 +130,8 @@ export function dailySettlementId(employeeId: string, date: string, seq: number)
 }
 
 /**
- * التصفية المتبقية لموظف عن يوم: النسبة من كل معاملاته ناقص ما سبقت تصفيته (بأي حالة).
+ * التصفية المتبقية لموظف عن يوم: النسبة من إيراده الذي لم يدخل في أي تصفية (بأي حالة).
+ * المقارنة بالإيراد لا بالمبلغ كما في findUnsettledDays: تغيير النسبة لا يعيد فتح ما صُفّي بالنسبة القديمة.
  * سابقاً: تصفية "مدفوعة" لم تكن تُحتسب، فيُنشئ إقفال اليوم تصفية ثانية بكامل المبلغ (صرف مزدوج)،
  * وتصفية "معلّقة" كانت تمنع احتساب معاملات أُضيفت بعدها (نقص في المستحق).
  * @returns null إن لم يتبقَّ شيء
@@ -141,7 +142,8 @@ export function buildRemainingDailySettlement(
   const rate = commissionRateForEmployee(args.employee);
   const gross = round2(args.entries.reduce((sum, e) => sum + e.amount, 0));
   const settled = settledForDay(args.settlements, args.employee.id, args.date);
-  const amount = round2(round2(gross * rate) - settled.amount);
+  const grossRevenue = round2(Math.max(0, gross - settled.gross));
+  const amount = round2(grossRevenue * rate);
   if (amount <= 0) return null;
   return {
     id: dailySettlementId(args.employee.id, args.date, settled.count),
@@ -150,7 +152,7 @@ export function buildRemainingDailySettlement(
     type: 'daily_commission',
     periodStart: args.date,
     periodEnd: args.date,
-    grossRevenue: round2(Math.max(0, gross - settled.gross)),
+    grossRevenue,
     amount,
     commissionRate: rate,
     status: 'pending',
@@ -168,29 +170,23 @@ export function hasPendingDailySettlement(settlements: Settlement[], employeeId:
 }
 
 /**
- * إجمالي مستحقات النسبة للموظفين المؤهلين عن معاملات (فترة/يوم) معيّنة.
- * تُحسب مباشرة من معاملاتهم × نسبة العقد، وتُطابق تماماً صيغة التصفية
- * التي تُنشأ عند إقفال اليوم، فيُخصم منه صافي الربح (الإيرادات - المصروفات).
+ * إجمالي مستحقات النسبة عن معاملات (فترة/يوم) معيّنة، لكل موظف ويوم له معاملات فيها:
+ * مبالغ سندات النسبة كما صدرت (فلا يغيّرها تعديل العقد أو إيقاف الموظف أو حذفه)،
+ * زائد نسبة العقد الحالي على الإيراد الذي لم يدخل في سند.
+ * تطابق مجموع سندات اليوم بعد إقفاله.
  */
-export function commissionTotalForEntries(entries: FinancialEntry[], employees: Employee[]): number {
-  if (!entries || entries.length === 0) return 0;
-
-  const byEmployee = new Map<string, FinancialEntry[]>();
-  for (const e of entries) {
-    const arr = byEmployee.get(e.employeeId) ?? [];
-    arr.push(e);
-    byEmployee.set(e.employeeId, arr);
-  }
-
-  let total = 0;
-  for (const emp of employees) {
-    if (!emp.isActive) continue;
-    if (!isEligibleForDailyCommission(emp)) continue;
-    const empEntries = byEmployee.get(emp.id);
-    if (!empEntries || empEntries.length === 0) continue;
-    total += computeCommission(empEntries, commissionRateForEmployee(emp));
-  }
-  return round2(total);
+export function commissionTotalForEntries(
+  entries: FinancialEntry[],
+  employees: Employee[],
+  settlements: Settlement[]
+): number {
+  const days = new Set(entries.map((e) => `${e.employeeId}|${e.date}`));
+  const settled = settlements
+    .filter((s) => s.type === 'daily_commission' && days.has(`${s.employeeId}|${s.periodEnd}`))
+    .reduce((sum, s) => sum + (s.amount || 0), 0);
+  // تاريخ بعيد حتى يدخل اليوم الجاري
+  const unsettled = findUnsettledDays(entries, employees, settlements, '9999-12-31').reduce((sum, d) => sum + d.remainingAmount, 0);
+  return round2(settled + unsettled);
 }
 
 export interface BuildDayCloseSettlementsArgs {
@@ -203,7 +199,7 @@ export interface BuildDayCloseSettlementsArgs {
 
 /**
  * إنشار تصفيات اليوم تلقائياً عند إقفال اليوم من الإدارة:
- * لكل موظف نشط مؤهَّل للنسبة، لديه معاملات اليوم وبمستحقات أكبر من صفر،
+ * لكل موظف مؤهَّل للنسبة (ولو أُوقف أثناء اليوم)، لديه معاملات اليوم وبمستحقات أكبر من صفر،
  * وليس لديه تصفية يومية قائمة لنفس اليوم — تُنشأ تصفية بحالة `pending`.
  * لا تُنشأ تصفية لمن أنهى دوامه يدوياً مسبقاً (تُمنع التكرار).
  */
@@ -225,7 +221,6 @@ export function buildDayCloseSettlements(args: BuildDayCloseSettlementsArgs): Se
 
   const result: Settlement[] = [];
   for (const emp of employees) {
-    if (!emp.isActive) continue;
     if (!isEligibleForDailyCommission(emp)) continue;
 
     const empEntries = byEmployee.get(emp.id) ?? [];

@@ -88,7 +88,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalExpenseAmount = todayExpenses.reduce((sum, ex) => sum + ex.amount, 0);
-  const employeeCommission = commissionTotalForEntries(todayEntries, employees);
+  const employeeCommission = commissionTotalForEntries(todayEntries, employees, settlements);
   const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission);
 
   // Physical Cash Counter Input

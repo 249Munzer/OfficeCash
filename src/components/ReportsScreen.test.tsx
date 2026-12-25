@@ -192,6 +192,15 @@ describe('ReportsScreen — attendance and salaries', () => {
     expect(screen.getByText(ar.netProfitSettlement).parentElement!.textContent).not.toContain('2,900');
   });
 
+  it('takes a settled day from its voucher in both tabs, whatever the contract is now', () => {
+    const entry: FinancialEntry = { id: 'x', date: today, time: '09:00:00', employeeId: 'e1', employeeName: 'أحمد', serviceId: 's1', serviceName: 'خدمة', amount: 1000, paymentMethod: 'cash', createdAt: today };
+    const voucher = { id: 'v', employeeId: 'e1', employeeName: 'أحمد', type: 'daily_commission' as const, periodStart: today, periodEnd: today, grossRevenue: 1000, amount: 250, commissionRate: 0.25, status: 'paid' as const, voucherNo: 'V', createdAt: today, createdBy: 'system' };
+    show({ entries: [entry], settlements: [voucher], employees: [{ ...employee, contract: { mode: 'salary', salaryAmount: 3000 } }] });
+    expect(screen.getByText(formatCurrency(750, 'ر.س', 'ar'))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: ar.tabSettlement }));
+    expect(screen.getByText(ar.netProfitSettlement).parentElement!.textContent).toContain('750');
+  });
+
   it('has no salary line when none were approved', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: ar.tabSettlement }));

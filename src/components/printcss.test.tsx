@@ -69,6 +69,7 @@ describe('print sheet dark mode (integration with built CSS)', () => {
         entries={[entry]}
         expenses={[expense]}
           employees={[]}
+        settlements={[]}
         onClosePrint={() => {}}
       />
     );

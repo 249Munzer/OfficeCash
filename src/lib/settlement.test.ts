@@ -155,23 +155,109 @@ describe('commissionTotalForEntries', () => {
   it('يجمع عمولات الموظفين المؤهلين فقط (نسبة افتراضية 25%، و50% مخصصة)', () => {
     const total = commissionTotalForEntries(
       [entryFor('emp-1', 1000), entryFor('emp-2', 800)],
-      [ahmed, sara, salaried, inactive]
+      [ahmed, sara, salaried, inactive],
+      []
     );
     expect(total).toBe(250 + 400); // 1000×25% + 800×50%
   });
 
-  it('يتجاهل الراتب فقط وغير النشطين والمعاملات بدون موظف مؤهل', () => {
-    expect(commissionTotalForEntries([entryFor('emp-3', 1000)], [salaried])).toBe(0);
-    expect(commissionTotalForEntries([entryFor('emp-4', 1000)], [inactive])).toBe(0);
+  it('يتجاهل الراتب فقط والمعاملات بدون موظف مؤهل', () => {
+    expect(commissionTotalForEntries([entryFor('emp-3', 1000)], [salaried], [])).toBe(0);
+    expect(commissionTotalForEntries([entryFor('ghost', 1000)], [ahmed], [])).toBe(0);
+  });
+
+  it('مستحق الموظف الموقوف غير المصفّى يبقى محسوباً، ومع السند لا يتكرر', () => {
+    const entries = [entryFor('emp-4', 1000)];
+    expect(commissionTotalForEntries(entries, [inactive], [])).toBe(250);
+    expect(commissionTotalForEntries(entries, [inactive], [settlement({ employeeId: 'emp-4' })])).toBe(250);
+  });
+
+  it('لا يحسب نسبة على معاملات سبقت التحويل من الراتب', () => {
+    const joined = emp({ contract: { mode: 'percentage', commissionRate: 0.25, commissionFrom: '2026-12-21' } });
+    const on = (date: string, amount: number) => ({ ...entryFor('emp-1', amount), date });
+    const entries = [on('2026-12-20', 1000), on('2026-12-21', 100), on('2026-12-22', 200)];
+    expect(commissionTotalForEntries(entries, [joined], [])).toBe(75);
   });
 
   it('يعيد صفراً عند غياب المعاملات', () => {
-    expect(commissionTotalForEntries([], [ahmed])).toBe(0);
+    expect(commissionTotalForEntries([], [ahmed], [settlement()])).toBe(0);
   });
 
   it('يخصم المستحقات فقط للموظف الذي له معاملات فعلية', () => {
-    const total = commissionTotalForEntries([entryFor('emp-1', 200)], [ahmed, sara]);
+    const total = commissionTotalForEntries([entryFor('emp-1', 200)], [ahmed, sara], []);
     expect(total).toBe(50); // 200×25% فقط لأحمد
+  });
+
+  describe('من السندات الفعلية', () => {
+    const entries = [entryFor('emp-1', 1000)];
+    const net = (employees: Employee[], settlements: Settlement[]) =>
+      computeNetIncome(1000, 0, commissionTotalForEntries(entries, employees, settlements));
+
+    it.each(['pending', 'confirmed', 'paid'] as const)('نسبة ← راتب: سند %s يبقى مخصوماً', (status) => {
+      expect(net([emp({ contract: { mode: 'salary', salaryAmount: 3000 } })], [settlement({ status })])).toBe(750);
+    });
+
+    it('نسبة ← راتب ← نسبة: الصافي 750 يبقى 750', () => {
+      const back = emp({ contract: { mode: 'percentage', commissionRate: 0.25, commissionFrom: '2026-08-09' } });
+      expect(net([back], [settlement({ status: 'paid' })])).toBe(750);
+    });
+
+    it('تغيير النسبة بعد التصفية يبقي مبلغ السند', () => {
+      expect(net([emp({ contract: { mode: 'percentage', commissionRate: 0.5 } })], [settlement()])).toBe(750);
+      expect(net([emp({ contract: { mode: 'percentage', commissionRate: 0.1 } })], [settlement()])).toBe(750);
+    });
+
+    it('موظف محذوف له سند يبقى سنده مخصوماً', () => {
+      expect(net([], [settlement()])).toBe(750);
+    });
+
+    it('يوم صُفّي جزئياً: السند زائد نسبة الباقي بالعقد الحالي', () => {
+      const raised = emp({ contract: { mode: 'percentage', commissionRate: 0.5 } });
+      const more = [...entries, entryFor('emp-1', 400)];
+      expect(commissionTotalForEntries(more, [raised], [settlement()])).toBe(450);
+      const salariedNow = emp({ contract: { mode: 'salary', salaryAmount: 3000 } });
+      expect(commissionTotalForEntries(more, [salariedNow], [settlement()])).toBe(250);
+    });
+
+    it('لا يعدّ مرتين: عدة معاملات وعدة سندات لنفس اليوم', () => {
+      const more = [entryFor('emp-1', 600), entryFor('emp-1', 400), entryFor('emp-1', 200)];
+      const two = [settlement(), settlement({ id: 's2', grossRevenue: 200, amount: 50 })];
+      expect(commissionTotalForEntries(more, [ahmed], two)).toBe(300);
+    });
+
+    it('إيراد نقص بعد السند (حذف معاملة) لا يُنقص مبلغ السند', () => {
+      expect(commissionTotalForEntries([entryFor('emp-1', 300)], [ahmed], [settlement()])).toBe(250);
+    });
+
+    it('يتجاهل سندات الراتب، وسندات أيام أو موظفين خارج المعاملات الممررة', () => {
+      const others = [
+        settlement({ id: 'm', type: 'monthly', amount: 3000 }),
+        settlement({ id: 'd', type: 'daily_salary', amount: 100 }),
+        settlement({ id: 'o', periodStart: '2026-08-05', periodEnd: '2026-08-05' }),
+        settlement({ id: 'x', employeeId: 'emp-2' }),
+      ];
+      expect(commissionTotalForEntries(entries, [ahmed, sara], others)).toBe(250);
+    });
+  });
+
+  describe('يطابق سندات اليوم بعد الإقفال', () => {
+    const cases: [string, Employee, number[], Settlement[]][] = [
+      ['بلا سند سابق', ahmed, [1000], []],
+      ['رُفعت النسبة بعد سند يغطي اليوم', emp({ contract: { mode: 'percentage', commissionRate: 0.5 } }), [1000], [settlement()]],
+      ['رُفعت النسبة ثم معاملة جديدة', emp({ contract: { mode: 'percentage', commissionRate: 0.5 } }), [1000, 400], [settlement()]],
+      ['خُفضت النسبة ثم معاملة جديدة', emp({ contract: { mode: 'percentage', commissionRate: 0.1 } }), [1000, 400], [settlement()]],
+      ['كسور التقريب', ahmed, [10.02, 10.03], [settlement({ grossRevenue: 10.02, amount: 2.51 })]],
+      ['أُوقف الموظف أثناء اليوم', emp({ isActive: false }), [1000], []],
+      ['حُوّل إلى راتب بعد السند', emp({ contract: { mode: 'salary', salaryAmount: 3000 } }), [1000], [settlement()]],
+    ];
+    it.each(cases)('%s', (_name, employee, amounts, before) => {
+      const day = amounts.map((a) => entryFor('emp-1', a));
+      const saved = commissionTotalForEntries(day, [employee], before);
+      const created = buildDayCloseSettlements({ entries: day, employees: [employee], settlements: before, date: '2026-08-06', now: 'NOW' });
+      const all = [...before, ...created];
+      expect(round2(all.reduce((sum, s) => sum + s.amount, 0))).toBe(saved);
+      expect(commissionTotalForEntries(day, [employee], all)).toBe(saved);
+    });
   });
 });
 

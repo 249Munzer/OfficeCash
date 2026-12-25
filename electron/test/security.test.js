@@ -59,6 +59,22 @@ test('employee may create a pending settlement within their commission only', ()
   forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', settlement({ employeeId: 'emp-b' })));
 });
 
+test('a second settlement of the day is limited by the revenue not settled yet', () => {
+  const db = setup();
+  const second = (over) => settlement({ id: 'set-emp-a-2026-12-24-1', ...over });
+  T.upsertRows(db, 'financial_entries', [entry(), entry({ id: 'e2', amount: 100 })]);
+  T.upsertRows(db, 'settlements', [settlement()]);
+  assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 100, amount: 25 }));
+  // إيراد مُصرَّح به أقل من الحقيقي يترك الباقي يُصفّى مرة ثانية
+  forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 0, amount: 25 })));
+  forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 500, amount: 25 })));
+
+  // خُفضت النسبة بعد السند الأول: الباقي بالنسبة الجديدة
+  T.upsertRows(db, 'employees', [{ id: 'emp-a', name: 'A', username: 'a', passwordPin: 'x', isActive: true, contract: { mode: 'percentage', commissionRate: 0.1 } }]);
+  assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 100, amount: 10, commissionRate: 0.1 }));
+  forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 100, amount: 25 })));
+});
+
 test('employee may only confirm receipt of an existing settlement, nothing else', () => {
   const db = setup();
   T.upsertRows(db, 'financial_entries', [entry()]);
@@ -66,6 +82,186 @@ test('employee may only confirm receipt of an existing settlement, nothing else'
   assertEmployeeMayWrite(db, sessionA, 'settlements', settlement({ status: 'confirmed', employeeConfirmedAt: '2026-12-24T19:00:00.000Z' }));
   forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', settlement({ status: 'paid', adminConfirmedAt: 'x' })));
   forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', settlement({ amount: 500, status: 'confirmed', employeeConfirmedAt: 'x' })));
+});
+
+// ===== سندات الموظف: كل صف مقبول يُحفظ فعلاً ثم تُعاد المحاولة، والحكم على مجموع المبالغ المخزّنة =====
+const DAY = '2026-12-24';
+const voucher = (i, over = {}) => settlement({ id: `v-${i}`, grossRevenue: 1000, amount: 250, ...over });
+/** يوم إيراده 1000 (نسبته 25% = 250)، وسندات مخزّنة مسبقاً */
+function dayWith({ gross = 1000, before = [], contract = {} } = {}) {
+  const db = setup();
+  T.upsertRows(db, 'employees', [{ id: 'emp-a', name: 'A', username: 'a', passwordPin: 'x', isActive: true, contract: { mode: 'percentage', commissionRate: 0.25, ...contract } }]);
+  if (gross) T.upsertRows(db, 'financial_entries', [entry({ amount: gross })]);
+  T.upsertRows(db, 'settlements', before);
+  return db;
+}
+/** كما يفعل main.js: الصلاحية ثم الحفظ. الرفض يجب أن يكون FORBIDDEN لا خطأ قاعدة بيانات. */
+function submit(db, rows) {
+  let accepted = 0;
+  for (const row of rows) {
+    try {
+      assertEmployeeMayWrite(db, sessionA, 'settlements', row);
+    } catch (e) {
+      assert.equal(e.code, 'FORBIDDEN', e.stack);
+      continue;
+    }
+    T.upsertRows(db, 'settlements', [row]);
+    accepted += 1;
+  }
+  return accepted;
+}
+const due = (db) => Math.round(db.prepare('SELECT COALESCE(SUM(amount), 0) AS s FROM settlements').get().s * 100) / 100;
+const repeat = (n, over) => Array.from({ length: n }, (_, i) => voucher(i, over));
+const label = (v) => (typeof v === 'number' || v === undefined ? String(v) : JSON.stringify(v));
+
+const NOT_NUMBERS = ['0x3E8', '0x190', '1e3', ' 400 ', '\u00a01000', '400', 'abc', '', [400], [1000], {}, true, false, NaN, Infinity, -Infinity, -1, 0, null, undefined];
+
+test('a repeated full settlement is accepted once', () => {
+  const db = dayWith();
+  assert.equal(submit(db, repeat(5)), 1);
+  assert.equal(due(db), 250);
+});
+
+for (const field of ['grossRevenue', 'amount', 'commissionRate']) {
+  for (const value of NOT_NUMBERS) {
+    test(`a new settlement with ${field} = ${label(value)} is refused every time`, () => {
+      const db = dayWith();
+      assert.equal(submit(db, repeat(3, { [field]: value })), 0);
+      assert.equal(due(db), 0);
+    });
+  }
+}
+
+const REFUSED = [
+  ['tiny revenue with no entries', { gross: 0 }, { grossRevenue: 1e-9, amount: 0.01 }],
+  ['tiny revenue', {}, { grossRevenue: 1e-9, amount: 0.01 }],
+  ['revenue with three decimals', {}, { grossRevenue: 0.015, amount: 0.01 }],
+  ['one cent over the revenue', {}, { grossRevenue: 1000.01 }],
+  ['one cent over the commission', {}, { amount: 250.01 }],
+  ['a rate that is not the contract rate', {}, { commissionRate: 0.5 }],
+  ['a day before the commission started', { contract: { commissionFrom: '2026-12-25' } }, {}],
+  ['a date that is not in the calendar', {}, { periodStart: '2026-12-55', periodEnd: '2026-12-55' }],
+  ['a date inside an array', {}, { periodStart: [DAY], periodEnd: [DAY] }],
+  ['an already stamped payment', {}, { adminConfirmedAt: '' }],
+  ['entries deleted after the settlement', { gross: 0, before: [voucher('old')] }, {}],
+  ['entries lowered after the settlement', { gross: 400, before: [voucher('old')] }, { grossRevenue: 400, amount: 100 }],
+  ['a stored settlement whose revenue is text', { before: [voucher('old', { grossRevenue: 'abc' })] }, {}],
+  ['a stored settlement whose revenue is hex text', { before: [voucher('old', { grossRevenue: '0x3E8' })] }, {}],
+  ['a stored settlement whose revenue is null', { before: [voucher('old', { grossRevenue: null })] }, {}],
+  ['a stored settlement with an amount but zero revenue', { before: [voucher('old', { grossRevenue: 0 })] }, {}],
+  ['a stored settlement whose revenue is negative', { before: [voucher('old', { grossRevenue: -500 })] }, {}],
+];
+for (const [name, day, over] of REFUSED) {
+  test(`refused: ${name}`, () => {
+    const db = dayWith(day);
+    const before = due(db);
+    const same = over.periodStart ? { periodEnd: over.periodStart } : {};
+    assert.equal(submit(db, repeat(50, { ...over, ...same })), 0);
+    assert.equal(due(db), before);
+  });
+}
+
+test('the first day of the commission is allowed', () => {
+  assert.equal(submit(dayWith({ contract: { commissionFrom: DAY } }), [voucher(0)]), 1);
+});
+
+test('slicing a day into small settlements never adds up to more than its commission', () => {
+  for (const [grossRevenue, amount] of [[0.02, 0.01], [0.02, 0.02], [0.01, 0.01], [0.06, 0.02], [300, 75]]) {
+    const db = dayWith({ gross: 1000 });
+    submit(db, [...repeat(200, { grossRevenue, amount }), voucher('rest')]);
+    assert.ok(due(db) <= 250, `${grossRevenue} -> ${due(db)}`);
+  }
+  const db = dayWith();
+  assert.equal(submit(db, [voucher(1, { grossRevenue: 300, amount: 75 }), voucher(2, { grossRevenue: 700, amount: 175 }), voucher(3, { grossRevenue: 0.01, amount: 0.01 })]), 2);
+  assert.equal(due(db), 250);
+});
+
+const FROZEN = ['employeeId', 'employeeName', 'type', 'periodStart', 'periodEnd', 'grossRevenue', 'amount', 'commissionRate', 'voucherNo', 'createdAt', 'createdBy', 'adminConfirmedAt'];
+const TAMPERED = ['9999abc', 'abc', '0x3E8', '', [250], ['A'], {}, true, false, NaN, Infinity, 0, -1, null, undefined];
+test('an existing settlement keeps every stored value, whatever type is sent', () => {
+  for (const field of FROZEN) {
+    for (const value of TAMPERED) {
+      if (field === 'adminConfirmedAt' && (value === null || value === undefined)) continue; // نفس المخزَّن
+      const db = dayWith({ before: [voucher('own')] });
+      const stored = T.listRows(db, 'settlements');
+      for (const confirm of [{}, { status: 'confirmed', employeeConfirmedAt: '2026-12-24T19:00:00.000Z' }]) {
+        assert.equal(submit(db, [voucher('own', { ...confirm, [field]: value })]), 0, `${field} = ${label(value)}`);
+      }
+      assert.equal(submit(db, [voucher('next')]), 0);
+      assert.deepEqual(T.listRows(db, 'settlements'), stored);
+    }
+  }
+});
+
+test('the receipt stamp must be a real time, and cannot be set without confirming', () => {
+  for (const employeeConfirmedAt of ['', 'x', 0, 5, true, false, [], {}, null, undefined]) {
+    const db = dayWith({ before: [voucher('own')] });
+    assert.equal(submit(db, [voucher('own', { status: 'confirmed', employeeConfirmedAt })]), 0, label(employeeConfirmedAt));
+    if (employeeConfirmedAt !== null && employeeConfirmedAt !== undefined) {
+      assert.equal(submit(db, [voucher('own', { employeeConfirmedAt }), voucher('new', { employeeConfirmedAt })]), 0, label(employeeConfirmedAt));
+    }
+  }
+});
+
+test('confirming works on rows as the renderer read them, including old rows with empty fields', () => {
+  const old = { grossRevenue: null, commissionRate: null, createdBy: null };
+  for (const over of [{}, old, { grossRevenue: 33.33, amount: 8.33, commissionRate: 0.155 }]) {
+    const db = dayWith({ before: [voucher('own', over)] });
+    db.prepare("UPDATE settlements SET createdAt = CASE WHEN grossRevenue IS NULL THEN NULL ELSE createdAt END").run();
+    const [read] = T.listRows(db, 'settlements');
+    assert.equal(submit(db, [{ ...read, status: 'confirmed', employeeConfirmedAt: '2026-12-24T19:00:00.000Z' }]), 1);
+    const [after] = T.listRows(db, 'settlements');
+    assert.equal(after.status, 'confirmed');
+    assert.equal(after.amount, read.amount);
+    assert.equal(after.grossRevenue, read.grossRevenue);
+  }
+});
+
+test('whatever the app builds for finish-day is accepted, exactly once', () => {
+  const { buildSync } = require('esbuild');
+  const path = require('path');
+  const out = buildSync({ entryPoints: [path.join(__dirname, '../../src/lib/settlement.ts')], bundle: true, format: 'cjs', platform: 'node', write: false });
+  const mod = { exports: {} };
+  new Function('module', 'exports', out.outputFiles[0].text)(mod, mod.exports);
+  const { buildRemainingDailySettlement } = mod.exports;
+
+  let seed = 20261224;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const pick = (list) => list[Math.floor(rnd() * list.length)];
+  let built = 0;
+  for (let round = 0; round < 400; round++) {
+    const db = dayWith({ gross: 0 });
+    const decimals = pick([0, 2, 2, 2, 3]);
+    let entries = [];
+    for (let step = 0; step < 4; step++) {
+      const contract = { mode: 'percentage', commissionRate: pick([0.25, 0.1, 0.333, 0.155, 0.175, 1]) };
+      T.upsertRows(db, 'employees', [{ id: 'emp-a', name: 'A', username: 'a', passwordPin: 'x', isActive: true, contract }]);
+      const count = Math.floor(rnd() * pick([3, 60]));
+      for (let i = 0; i < count; i++) entries.push(entry({ id: `e-${step}-${i}`, amount: Number((rnd() * pick([1, 100, 100000]) + 0.01).toFixed(decimals)) || 1 }));
+      if (rnd() < 0.2 && entries.length) entries = entries.slice(1);
+      T.replaceTable(db, 'financial_entries', entries);
+      const args = { employee: { id: 'emp-a', name: 'A', contract }, entries: entries.slice().sort(() => rnd() - 0.5), date: DAY, createdAt: '2026-12-24T18:00:00.000Z' };
+      const row = buildRemainingDailySettlement({ ...args, settlements: T.listRows(db, 'settlements'), voucherNo: `V${step}` });
+      if (!row) continue;
+      built += 1;
+      assert.equal(submit(db, [row]), 1, JSON.stringify(row));
+      const total = due(db);
+      const cents = Array.from({ length: 20 }, (_, i) => ({ ...row, id: `cent-${step}-${i}`, grossRevenue: 0.01, amount: 0.01 }));
+      submit(db, [{ ...row, id: 'again' }, ...cents]);
+      // مبالغ بثلاث خانات: التدوير عند نصف الهللة يختلف بترتيب الجمع، فقد تبقى هللة واحدة في اليوم كله
+      assert.ok(due(db) - total < (decimals === 3 ? 0.015 : 0.005), `${total} -> ${due(db)}`);
+    }
+  }
+  assert.ok(built > 800, `built ${built}`);
+});
+
+test('the admin still saves old settlements as they are', () => {
+  const db = dayWith({ before: [voucher('old', { grossRevenue: null, commissionRate: null })] });
+  const [read] = T.listRows(db, 'settlements');
+  T.upsertRows(db, 'settlements', [{ ...read, status: 'paid', adminConfirmedAt: '2026-12-25T08:00:00.000Z' }]);
+  const [paid] = T.listRows(db, 'settlements');
+  assert.equal(paid.status, 'paid');
+  assert.equal(paid.grossRevenue, null);
 });
 
 test('settings sent to a non-admin renderer hide the sync code', () => {

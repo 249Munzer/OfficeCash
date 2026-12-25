@@ -149,6 +149,15 @@ async function main() {
     record('E2E-17', 'employee cannot inflate a settlement amount', !r.ok && /FORBIDDEN/.test(r.error), r.error);
     r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: `set-emp-a-${date}`, employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'pending', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
     record('E2E-18', 'employee creates own pending settlement within commission', r.ok, r.error);
+    const stored = async () => JSON.stringify((await api('getSettlements()')).value.map((s) => [s.id, s.amount, s.grossRevenue]));
+    const one = JSON.stringify([[`set-emp-a-${date}`, 100, 400]]);
+    const again = (over) => JSON.stringify({ id: 'set-again', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'pending', voucherNo: 'v2', createdAt: new Date().toISOString(), ...over });
+    r = await api(`upsertRecord('settlements', ${again({ grossRevenue: '0x190' })})`);
+    record('E2E-43', 'text revenue cannot settle the same day twice', !r.ok && /FORBIDDEN/.test(r.error) && (await stored()) === one, await stored());
+    r = await api(`getSettlements().then((l) => window.electronAPI.upsertRecord('settlements', { ...l[0], amount: '9999abc' }))`);
+    record('E2E-44', 'employee cannot change the amount of an existing settlement', !r.ok && /FORBIDDEN/.test(r.error) && (await stored()) === one, await stored());
+    r = await api(`getSettlements().then((l) => window.electronAPI.upsertRecord('settlements', { ...l[0], status: 'confirmed', employeeConfirmedAt: new Date().toISOString() }))`);
+    record('E2E-45', 'employee confirms receipt of the row as read', r.ok && (await stored()) === one, r.error);
     r = await api(`deleteRecord('entries', 'own-1')`);
     record('E2E-19', 'employee cannot delete records', !r.ok && /FORBIDDEN/.test(r.error));
     r = await api(`saveSettings({ officeName: 'Hacked', adminPasswordPin: '1', theme: 'dark' })`);

@@ -130,7 +130,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
     .filter((e) => e.paymentMethod === 'transfer')
     .reduce((sum, e) => sum + e.amount, 0);
   const monthlyTotalExpenses = monthExpenses.reduce((sum, ex) => sum + ex.amount, 0);
-  const monthlyCommission = commissionTotalForEntries(monthEntries, employees);
+  const monthlyCommission = commissionTotalForEntries(monthEntries, employees, settlements);
   const monthlyNetIncome = monthlyRevenue - monthlyTotalExpenses - monthlyCommission;
 
   // بتاريخ الاعتماد: راتب الشهر المنتهي يُعتمد في الشهر التالي
@@ -152,7 +152,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalExpenses = filteredExpenses.reduce((sum, ex) => sum + ex.amount, 0);
-  const employeeCommission = commissionTotalForEntries(filteredEntries, employees);
+  const employeeCommission = commissionTotalForEntries(filteredEntries, employees, settlements);
   const netIncome = computeNetIncome(totalRevenue, totalExpenses, employeeCommission);
 
   // Employee breakdown

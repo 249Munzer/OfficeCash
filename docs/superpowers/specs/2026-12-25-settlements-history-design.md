@@ -45,7 +45,7 @@ The settlements screen (`SettlementsScreen.tsx`) shows two long unfiltered lists
 ## Design decisions (my calls)
 
 - **Pure detection function.** Add `findUnsettledDays(entries, employees, settlements, today)` to `src/lib/settlement.ts`. It returns `{ employeeId, date, entriesCount, gross, remainingAmount }[]` sorted by date.
-  - It includes inactive employees. A deactivated employee is still owed for past work. `buildDayCloseSettlements` skips inactive employees because it only handles today.
+  - It includes inactive employees. A deactivated employee is still owed for past work. `buildDayCloseSettlements` includes them too (since 2.3.1), so the commission saved at day close equals that day's vouchers.
   - It skips employees who are not commission-eligible.
 - **Shared approve path.** Approving reuses `buildRemainingDailySettlement`:
   - `createdBy` is `'admin'`;

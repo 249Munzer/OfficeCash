@@ -89,6 +89,7 @@ function renderDashboard(
       entries={entries}
       expenses={[expense]}
       employees={employees}
+      settlements={[]}
       settings={settings}
       {...noProps}
       {...extra}
@@ -107,6 +108,15 @@ describe('Dashboard net profit after commission', () => {
     // المستحق: 1000×25% = 250 → صافي = 1500 - 100 - 250 = 1150
     expect(netCardValue()).toBe(1150);
     expect(commissionLine()).not.toBeNull();
+  });
+
+  it('keeps a settled commission after the employee moves to a salary', () => {
+    renderDashboard([entry('e1', 'emp-2', 'خالد', 1000)], [salaried], {
+      settlements: [
+        { id: 's', employeeId: 'emp-2', employeeName: 'خالد', type: 'daily_commission', periodStart: today, periodEnd: today, grossRevenue: 1000, amount: 250, commissionRate: 0.25, status: 'paid', voucherNo: 'V', createdAt: today, createdBy: 'emp-2' },
+      ],
+    });
+    expect(netCardValue()).toBe(650);
   });
 
   it('shows no commission deduction when no eligible employee has revenue', () => {
