@@ -232,9 +232,13 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
             {totals.map((row) => (
               <li key={row.employeeId} className="min-w-0">
                 <div className="text-sm text-slate-600 truncate" title={empName(row)}>{empName(row)}</div>
-                <div className="text-xl font-black text-slate-900 tabular-nums">{money(row.unpaid)}</div>
-                <div className="text-xs text-slate-500">
-                  {t('totalsUnpaid')} · {t('totalsPaid')} {money(row.paid)} · {t('totalsAll')} {money(row.total)}
+                <div className="flex items-baseline gap-2">
+                  <span className="text-xl font-black text-slate-900 tabular-nums">{money(row.unpaid)}</span>
+                  <span className="text-xs text-slate-500">{t('totalsUnpaid')}</span>
+                </div>
+                <div className="text-xs text-slate-500 flex flex-wrap gap-x-3">
+                  <span className="whitespace-nowrap">{t('totalsPaid')}: {money(row.paid)}</span>
+                  <span className="whitespace-nowrap">{t('totalsAll')}: {money(row.total)}</span>
                 </div>
               </li>
             ))}
