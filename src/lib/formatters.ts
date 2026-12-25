@@ -174,8 +174,8 @@ export function getPaymentMethodBadgeClass(method: PaymentMethod): string {
 export function csvCell(cell: string | number | null | undefined): string {
   let safe = String(cell ?? '');
   if (typeof cell === 'string') {
-    safe = safe.replace(/([;\t\r\n]\s*)(?=[=+\-@])/g, "$1'");
-    if (/^\s*[=+\-@]|^[\t\r\n]/.test(safe)) safe = `'${safe}`;
+    safe = safe.replace(/([;\t\r\n][\s"']*)(?=[=+\-@])/g, "$1'");
+    if (/^[\s"']*[=+\-@]|^[\t\r\n]/.test(safe)) safe = `'${safe}`;
   }
   return `"${safe.replace(/"/g, '""')}"`;
 }
