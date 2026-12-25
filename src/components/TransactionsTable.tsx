@@ -336,7 +336,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
+            <table className="w-full text-start text-xs">
               <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200/80">
                 <tr>
                   <th className="px-4 py-3">#</th>
@@ -370,7 +370,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                     <td className="px-4 py-3 text-slate-500 max-w-[10rem] truncate" title={entry.statement || undefined}>
                       {entry.statement || '—'}
                     </td>
-                    <td className="px-4 py-3 font-black text-slate-900 dir-ltr text-right whitespace-nowrap">
+                    <td className="px-4 py-3 font-black text-slate-900 dir-ltr rtl:text-right whitespace-nowrap">
                       {formatCurrency(entry.amount, settings.currency, lang)}
                     </td>
                     <td className="px-4 py-3">
@@ -517,7 +517,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                   onChange={(e) =>
                     setEditingEntry({ ...editingEntry, amount: parseFloat(e.target.value) || 0 })
                   }
-                  className="w-full border rounded-xl p-2.5 font-bold dir-ltr text-right"
+                  className="w-full border rounded-xl p-2.5 font-bold dir-ltr rtl:text-right"
                 />
               </div>
 

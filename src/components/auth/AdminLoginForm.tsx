@@ -79,7 +79,7 @@ export const AdminLoginForm: React.FC<AdminLoginFormProps> = ({
           {t('lpAdminPinLabel')}
         </label>
         <div className="relative">
-          <KeyRound className="w-4 h-4 text-slate-500 absolute right-3 top-3.5" />
+          <KeyRound className="w-4 h-4 text-slate-500 absolute start-3 top-3.5" />
           <input
             type="password"
             required
@@ -89,7 +89,7 @@ export const AdminLoginForm: React.FC<AdminLoginFormProps> = ({
             value={adminPin}
             onChange={(e) => setAdminPin(e.target.value)}
             placeholder={t('lpAdminPinPlaceholder')}
-            className="w-full pr-9 pl-4 py-3 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full rtl:pr-9 rtl:pl-4 ltr:pl-9 ltr:pr-4 py-3 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 block">

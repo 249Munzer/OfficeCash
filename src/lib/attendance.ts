@@ -94,9 +94,21 @@ export function workedMinutes(record: AttendanceRecord | null, now?: Date): numb
   return Math.max(0, total);
 }
 
-export function formatWorkedDuration(minutes: number): string {
+/** مجموع الاستراحات بالدقائق؛ الاستراحة المفتوحة تُحسب حتى الخروج أو الآن. */
+export function breakMinutes(record: AttendanceRecord, now: Date = new Date()): number {
+  const end = toMinutes(record.clockOut ?? `${now.getHours()}:${now.getMinutes()}`);
+  return record.breaks.reduce((sum, b) => sum + Math.max(0, (b.end ? toMinutes(b.end) : end) - toMinutes(b.start)), 0);
+}
+
+/** يوم سابق نُسي فيه تسجيل الانصراف. */
+export function isMissingClockOut(record: AttendanceRecord, today: string): boolean {
+  return record.date < today && !record.clockOut;
+}
+
+export function formatWorkedDuration(minutes: number, lang: 'ar' | 'en' = 'ar'): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
+  if (lang === 'en') return h <= 0 ? `${m}m` : `${h}h ${m}m`;
   if (h <= 0) return `${m} د`;
   return `${h}س ${m}د`;
 }

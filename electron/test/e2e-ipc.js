@@ -154,6 +154,21 @@ async function main() {
     r = await api('resetToDemoData()');
     record('E2E-24', 'employee cannot wipe data', !r.ok && /FORBIDDEN/.test(r.error));
 
+    // ===== الموظف يغيّر رمزه =====
+    r = await api(`authChangeEmployeePin('0000', '6284')`);
+    record('E2E-35', 'changing own PIN needs the current one', r.ok && !r.value.ok && r.value.error === 'wrong-pin', JSON.stringify(r));
+    r = await api(`authChangeEmployeePin('7391', '1111')`);
+    record('E2E-36', 'weak new PIN refused by main process', r.ok && r.value.error === 'invalid-pin', JSON.stringify(r));
+    r = await api(`authChangeEmployeePin('7391', '6284')`);
+    record('E2E-37', 'employee changes own PIN', r.ok && r.value.ok, JSON.stringify(r));
+    await api('authLogout()');
+    r = await api(`authChangeEmployeePin('6284', '7391')`);
+    record('E2E-38', 'PIN change without a session is forbidden', !r.ok && /FORBIDDEN/.test(r.error), r.error);
+    const oldPin = await api(`authLoginEmployee('emp-a', '7391')`);
+    const newPin = await api(`authLoginEmployee('emp-a', '6284')`);
+    const otherPin = await api(`authVerifyEmployeePin('emp-b', '8152')`);
+    record('E2E-39', 'only the new PIN works, other employees unaffected', !oldPin.value.ok && newPin.value.ok && otherPin.value.ok);
+
     // ===== المدير: القفل، القناع، الحذف =====
     await api('authLogout()');
     r = await api(`authLoginAdmin('4826')`);

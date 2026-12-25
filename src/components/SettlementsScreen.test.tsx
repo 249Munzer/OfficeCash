@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import { SettlementsScreen } from './SettlementsScreen';
 import { ToastProvider } from './Toast/ToastProvider';
 import { translations } from '../lib/i18n';
-import { Employee, FinancialEntry, OfficeSettings, Settlement } from '../types';
+import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, Settlement } from '../types';
 import { getDateStringFrom, getTodayDateString } from '../lib/formatters';
 
 const ar = translations.ar;
@@ -57,6 +57,8 @@ const ui = (over: Partial<Props> = {}) => (
       settlements={[]}
       entries={[]}
       employees={employees}
+      attendance={[]}
+      onUpdateEmployee={() => {}}
       settings={settings}
       onUpdateSettlement={vi.fn()}
       onAddSettlement={vi.fn()}
@@ -203,5 +205,62 @@ describe('SettlementsScreen — history', () => {
     render(ui({ settlements: [settlement('V-1', { status: 'paid' })] }));
     fireEvent.click(screen.getByRole('button', { name: /V-1/ }));
     expect(screen.queryByRole('button', { name: ar.confirmDisbursementBtn })).toBeNull();
+  });
+});
+
+describe('SettlementsScreen salaries', () => {
+  const salaried = (over: Partial<Employee['contract']> = {}): Employee => ({
+    ...employee('emp-1', 'خالد'),
+    contract: { mode: 'salary', salaryAmount: 100, salaryCycle: 'daily', salaryFrom: daysAgo(3), ...over },
+  });
+  const present = (n: number): AttendanceRecord => ({
+    id: `a${n}`, employeeId: 'emp-1', date: daysAgo(n), clockIn: '08:00:00', clockOut: '16:00:00', breaks: [], status: 'done', createdAt: 'x',
+  });
+
+  it('approves a salary with the amount the admin adjusted', () => {
+    const onAdd = vi.fn();
+    render(ui({ employees: [salaried()], attendance: [present(1), present(2)], onAddSettlement: onAdd }));
+    const card = screen.getByRole('region', { name: ar.salaryDuesTitle });
+    expect(within(card).getByTestId('salary-total').textContent).toContain('200');
+    fireEvent.click(within(card).getByRole('button', { name: ar.approveUnsettled }));
+    const field = screen.getByLabelText(ar.salaryApprovedAmount);
+    expect(field).toHaveValue(200);
+    fireEvent.change(field, { target: { value: '150' } });
+    fireEvent.click(screen.getByRole('button', { name: ar.approveUnsettledConfirmBtn }));
+    expect(onAdd.mock.calls[0][0]).toMatchObject({ type: 'daily_salary', amount: 150, grossRevenue: 200, status: 'pending' });
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('keeps the dialog open with an error for a zero amount', () => {
+    const onAdd = vi.fn();
+    render(ui({ employees: [salaried()], attendance: [present(1)], onAddSettlement: onAdd }));
+    fireEvent.click(screen.getByRole('button', { name: ar.approveUnsettled }));
+    fireEvent.change(screen.getByLabelText(ar.salaryApprovedAmount), { target: { value: '0' } });
+    fireEvent.click(screen.getByRole('button', { name: ar.approveUnsettledConfirmBtn }));
+    expect(screen.getByRole('alert')).toHaveTextContent(ar.salaryApproveFailed);
+    expect(onAdd).not.toHaveBeenCalled();
+  });
+
+  it('asks for a start date for salaries saved by an older version', () => {
+    const onUpdateEmployee = vi.fn();
+    render(ui({ employees: [salaried({ salaryFrom: undefined })], onUpdateEmployee }));
+    fireEvent.change(screen.getByLabelText(new RegExp(ar.salaryFromLabel)), { target: { value: '2026-01-01' } });
+    fireEvent.click(screen.getByRole('button', { name: ar.save }));
+    expect(onUpdateEmployee.mock.calls[0][0].contract).toMatchObject({ salaryAmount: 100, salaryFrom: '2026-01-01' });
+  });
+
+  it('salary voucher detail shows attendance instead of transactions', () => {
+    render(
+      ui({
+        settlements: [settlement('V-9', { type: 'daily_salary', periodStart: daysAgo(2), periodEnd: today })],
+        attendance: [present(1)],
+        entries: [entry('a', today)],
+      })
+    );
+    fireEvent.click(screen.getByRole('button', { name: /V-9/ }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText('8س 0د')).toBeTruthy();
+    expect(within(dialog).queryByText('ترجمة')).toBeNull();
+    expect(within(dialog).queryByText(ar.detailRate)).toBeNull();
   });
 });

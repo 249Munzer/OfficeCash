@@ -20,8 +20,9 @@ import {
   Percent,
   Wallet,
 } from 'lucide-react';
-import { Employee, FinancialEntry, OfficeSettings, Settlement, CompensationMode, PayCycle, EmployeeContract } from '../types';
+import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, Settlement, CompensationMode, PayCycle, EmployeeContract } from '../types';
 import { formatCurrency, getTodayDateString, shortName } from '../lib/formatters';
+import { findSalaryDues, salaryChangeBlock, salaryStartOnSave, toggleEmployeeActive } from '../lib/salary';
 import { commissionStart, findUnsettledDays, round2 } from '../lib/settlement';
 import { makeT, validationMessage, TranslationKey } from '../lib/i18n';
 import { validateName, validateUsername, validatePin, FIELD_LIMITS } from '../lib/validation';
@@ -41,6 +42,8 @@ interface CompensationFieldsProps {
   onSalaryStr: (value: string) => void;
   cycle: PayCycle;
   onCycle: (cycle: PayCycle) => void;
+  salaryFrom: string;
+  onSalaryFrom: (date: string) => void;
 }
 
 const compModeOptions: { value: CompensationMode; labelKey: TranslationKey }[] = [
@@ -59,6 +62,8 @@ function CompensationFields({
   onSalaryStr,
   cycle,
   onCycle,
+  salaryFrom,
+  onSalaryFrom,
 }: CompensationFieldsProps) {
   return (
     <div className="bg-blue-50/60 border border-blue-100 rounded-xl p-3 space-y-3 dark:bg-blue-950/80 dark:border-blue-900">
@@ -99,7 +104,7 @@ function CompensationFields({
             step={0.5}
             value={ratePct}
             onChange={(e) => onRatePct(e.target.value)}
-            className="w-full border border-slate-200 rounded-xl p-2.5 font-mono font-bold text-blue-700 dir-ltr text-right"
+            className="w-full border border-slate-200 rounded-xl p-2.5 font-mono font-bold text-blue-700 dir-ltr rtl:text-right"
           />
         </div>
       )}
@@ -114,7 +119,7 @@ function CompensationFields({
               step={0.25}
               value={salaryStr}
               onChange={(e) => onSalaryStr(e.target.value)}
-              className="w-full border border-slate-200 rounded-xl p-2.5 font-mono font-bold text-slate-800 dir-ltr text-right"
+              className="w-full border border-slate-200 rounded-xl p-2.5 font-mono font-bold text-slate-800 dir-ltr rtl:text-right"
             />
           </div>
           <div>
@@ -129,6 +134,18 @@ function CompensationFields({
               <option value="monthly">{t('salaryCycleMonthly')}</option>
             </select>
           </div>
+          <div className="col-span-2">
+            <label className="block font-bold text-slate-700 mb-1">
+              {t('salaryFromLabel')}
+              <input
+                type="date"
+                value={salaryFrom}
+                onChange={(e) => onSalaryFrom(e.target.value)}
+                className="mt-1 block w-full border border-slate-200 rounded-xl p-2.5 font-bold text-slate-800"
+              />
+            </label>
+            <p className="text-xs text-slate-500 leading-relaxed">{t('salaryFromHint')}</p>
+          </div>
         </div>
       )}
     </div>
@@ -139,6 +156,7 @@ interface EmployeesManagerProps {
   employees: Employee[];
   entries: FinancialEntry[];
   settlements: Settlement[];
+  attendance: AttendanceRecord[];
   settings: OfficeSettings;
   onAddEmployee: (employee: Omit<Employee, 'id' | 'createdAt'>) => void;
   onUpdateEmployee: (employee: Employee) => void;
@@ -164,6 +182,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   employees,
   entries,
   settlements,
+  attendance,
   settings,
   onAddEmployee,
   onUpdateEmployee,
@@ -182,6 +201,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   const [commissionRate, setCommissionRate] = useState<string>('25');
   const [salaryAmount, setSalaryAmount] = useState<string>('');
   const [salaryCycle, setSalaryCycle] = useState<PayCycle>('monthly');
+  const [salaryFrom, setSalaryFrom] = useState<string>(getTodayDateString());
   const [editPinInput, setEditPinInput] = useState<string>('');
 
   const today = getTodayDateString();
@@ -214,6 +234,9 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
     }
     return { mode, commissionRate: rate / 100, salaryAmount: salary, salaryCycle: cycle };
   };
+
+  const withSalaryStart = (contract: EmployeeContract, from?: string): EmployeeContract =>
+    from ? { ...contract, salaryFrom: from } : contract;
 
   const patchContract = (patch: Partial<EmployeeContract>) => {
     setEditingEmployee((prev) =>
@@ -289,7 +312,10 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       color,
       isActive: true,
       notes: notes.trim() || undefined,
-      contract: buildContract(compMode, commissionRate, salaryAmount, salaryCycle),
+      contract: withSalaryStart(
+        buildContract(compMode, commissionRate, salaryAmount, salaryCycle),
+        salaryStartOnSave(undefined, compMode, salaryFrom, today)
+      ),
     });
 
     setName('');
@@ -300,6 +326,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
     setCommissionRate('25');
     setSalaryAmount('');
     setSalaryCycle('monthly');
+    setSalaryFrom(today);
     setShowAddModal(false);
   };
 
@@ -352,19 +379,43 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       }
     }
 
+    const base = buildContract(contractMode, ratePct, salaryStr, cycle);
+    const owedSalary = salaryChangeBlock(original, base, settlements, attendance, today);
+    if (owedSalary) {
+      showError(t('salaryChangeBlocked', { total: formatCurrency(owedSalary.amount, settings.currency, lang) }));
+      return;
+    }
+
     const commissionFrom = commissionStart(original?.contract, contractMode, today);
+    const salaryStart = salaryStartOnSave(original?.contract, contractMode, editingEmployee.contract?.salaryFrom, today);
+    const salaryTo = contractMode === 'percentage' ? undefined : original?.contract?.salaryTo;
     onUpdateEmployee({
       ...editingEmployee,
       passwordPin: editPinInput.trim() || editingEmployee.passwordPin,
       contract: {
-        ...buildContract(contractMode, ratePct, salaryStr, cycle),
+        ...withSalaryStart(base, salaryStart),
         ...(commissionFrom ? { commissionFrom } : {}),
+        ...(salaryTo ? { salaryTo } : {}),
       },
     });
     setEditingEmployee(null);
     setEditPinInput('');
   };
 
+  const handleToggleActive = (emp: Employee) => {
+    const next = toggleEmployeeActive(emp, settlements, attendance, today);
+    if (next) onUpdateEmployee(next);
+    else showError(t('salaryActivateBlocked'));
+  };
+
+  const deletingSalary = deletingEmployee
+    ? round2(
+        findSalaryDues(employees.filter((e) => e.id === deletingEmployee.id), settlements, attendance, today).reduce(
+          (sum, d) => sum + d.amount,
+          0
+        )
+      )
+    : 0;
   const deletingOwed = deletingEmployee ? unsettledOf(employees.find((e) => e.id === deletingEmployee.id)) : null;
 
   const colorsList = [
@@ -486,9 +537,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
               {/* Card Footer Actions */}
               <div className="pt-3 flex items-center justify-between gap-2 text-xs">
                 <button
-                  onClick={() =>
-                    onUpdateEmployee({ ...emp, isActive: !emp.isActive })
-                  }
+                  onClick={() => handleToggleActive(emp)}
                   className={`px-3 py-1 rounded-full text-xs font-bold transition-all cursor-pointer ${
                     emp.isActive
                       ? 'bg-slate-100 text-slate-600 hover:bg-slate-200'
@@ -528,7 +577,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       <ConfirmModal
         isOpen={!!deletingEmployee}
         title={t('confirmDeleteEmpTitle')}
-        message={`${t('confirmDeleteEmpMessage', { name: deletingEmployee?.name ?? '' })}${deletingOwed ? ` ${t('deleteEmpOwedNote', deletingOwed)}` : ''}`}
+        message={`${t('confirmDeleteEmpMessage', { name: deletingEmployee?.name ?? '' })}${deletingOwed ? ` ${t('deleteEmpOwedNote', deletingOwed)}` : ''}${deletingSalary > 0 ? ` ${t('deleteEmpSalaryNote', { total: formatCurrency(deletingSalary, settings.currency, lang) })}` : ''}`}
         language={lang}
         onConfirm={() => {
           if (deletingEmployee) {
@@ -609,6 +658,8 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
                 onSalaryStr={setSalaryAmount}
                 cycle={salaryCycle}
                 onCycle={setSalaryCycle}
+                salaryFrom={salaryFrom}
+                onSalaryFrom={setSalaryFrom}
               />
 
               <div>
@@ -724,13 +775,20 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
               <CompensationFields
                 t={t as TFn}
                 mode={editingEmployee.contract?.mode ?? 'percentage'}
-                onMode={(m) => patchContract({ mode: m })}
+                onMode={(m) => {
+                  const before = employees.find((e) => e.id === editingEmployee.id)?.contract?.mode ?? 'percentage';
+                  // راتب جديد لمن كان بالنسبة: يبدأ من اليوم ما لم يختر المدير غيره
+                  const startsSalary = before === 'percentage' && m !== 'percentage' && !editingEmployee.contract?.salaryFrom;
+                  patchContract({ mode: m, ...(startsSalary ? { salaryFrom: today } : {}) });
+                }}
                 ratePct={String((editingEmployee.contract?.commissionRate ?? 0.25) * 100)}
                 onRatePct={(v) => patchContract({ commissionRate: (parseFloat(v) || 0) / 100 })}
                 salaryStr={String(editingEmployee.contract?.salaryAmount ?? '')}
                 onSalaryStr={(v) => patchContract({ salaryAmount: parseFloat(v) || 0 })}
                 cycle={editingEmployee.contract?.salaryCycle ?? 'monthly'}
                 onCycle={(c) => patchContract({ salaryCycle: c })}
+                salaryFrom={editingEmployee.contract?.salaryFrom ?? ''}
+                onSalaryFrom={(d) => patchContract({ salaryFrom: d || undefined })}
               />
 
               <div>

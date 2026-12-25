@@ -11,8 +11,9 @@
  */
 import React, { useCallback, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
-import { Settlement, Employee, FinancialEntry, OfficeSettings } from '../types';
-import { formatCurrency, formatShortDate, getTodayDateString } from '../lib/formatters';
+import { AttendanceRecord, Settlement, Employee, FinancialEntry, OfficeSettings } from '../types';
+import { formatCurrency, formatPeriod, getTodayDateString } from '../lib/formatters';
+import { SalaryDue, approveSalaryDue, findSalaryDues, isSalarySettlement, missingSalaryStart } from '../lib/salary';
 import { UnsettledDay, approveUnsettledDays, findUnsettledDays, round2 } from '../lib/settlement';
 import {
   DEFAULT_SETTLEMENT_FILTER,
@@ -24,6 +25,7 @@ import {
 import { makeT } from '../lib/i18n';
 import { useToast } from './Toast';
 import { ConfirmModal } from './ConfirmModal';
+import { SalaryDuesCard } from './SalaryDuesCard';
 import { SettlementDetailModal } from './SettlementDetailModal';
 import { SettlementStatusBadge } from './SettlementStatusBadge';
 import { UnsettledDaysCard } from './UnsettledDaysCard';
@@ -32,9 +34,11 @@ interface SettlementsScreenProps {
   settlements: Settlement[];
   entries: FinancialEntry[];
   employees: Employee[];
+  attendance: AttendanceRecord[];
   settings: OfficeSettings;
   onUpdateSettlement: (settlement: Settlement) => void;
   onAddSettlement: (settlement: Settlement) => void;
+  onUpdateEmployee: (employee: Employee) => void;
 }
 
 const PAGE_SIZE = 100;
@@ -45,9 +49,11 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   settlements,
   entries,
   employees,
+  attendance,
   settings,
   onUpdateSettlement,
   onAddSettlement,
+  onUpdateEmployee,
 }) => {
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
@@ -72,6 +78,10 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
   const unsettled = useMemo(
     () => findUnsettledDays(entries, employees, settlements, today),
     [entries, employees, settlements, today]
+  );
+  const salaryDues = useMemo(
+    () => findSalaryDues(employees, settlements, attendance, today),
+    [employees, settlements, attendance, today]
   );
   const unpaid = useMemo(() => settlements.filter((s) => s.status !== 'paid'), [settlements]);
 
@@ -98,6 +108,14 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
     const created = approveUnsettledDays({ days, entries, employees, settlements, now: new Date().toISOString() });
     created.forEach(onAddSettlement);
     if (created.length > 0) showSuccess(t('unsettledApprovedToast', { count: created.length }));
+  };
+
+  const handleApproveSalary = (due: SalaryDue, amount: number): boolean => {
+    const created = approveSalaryDue({ due, amount, employees, settlements, attendance, today, now: new Date().toISOString() });
+    if (!created) return false;
+    onAddSettlement(created);
+    showSuccess(t('salaryApprovedToast', { name: created.employeeName }));
+    return true;
   };
 
   const handleConfirmPay = () => {
@@ -132,6 +150,15 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
       </div>
 
       <UnsettledDaysCard days={unsettled} settings={settings} onApprove={handleApprove} />
+
+      <SalaryDuesCard
+        dues={salaryDues}
+        undated={missingSalaryStart(employees)}
+        settings={settings}
+        today={today}
+        onApprove={handleApproveSalary}
+        onSetStart={(e, date) => e.contract && onUpdateEmployee({ ...e, contract: { ...e.contract, salaryFrom: date } })}
+      />
 
       <section className="bg-white rounded-2xl border border-slate-200">
         <div className="p-4 flex flex-wrap items-center gap-3 border-b border-slate-200">
@@ -258,7 +285,8 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
                       <SettlementStatusBadge status={s.status} language={lang} />
                     </span>
                     <span className="mt-1 flex items-center gap-2 flex-wrap text-xs text-slate-500">
-                      <span>{formatShortDate(s.periodEnd, lang)}</span>
+                      {isSalarySettlement(s) && <span className="font-bold text-slate-700">{t('salaryLabel')}</span>}
+                      <span>{formatPeriod(s.periodStart, s.periodEnd, lang)}</span>
                       <span className="font-mono" dir="ltr">{s.voucherNo}</span>
                     </span>
                   </span>
@@ -294,8 +322,16 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
             .filter((e) => e.employeeId === detail.employeeId && e.date >= detail.periodStart && e.date <= detail.periodEnd)
             .sort((a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time))}
           siblings={settlements.filter(
-            (s) => s.id !== detail.id && s.employeeId === detail.employeeId && s.periodEnd === detail.periodEnd
+            (s) =>
+              s.id !== detail.id &&
+              s.type === 'daily_commission' &&
+              detail.type === 'daily_commission' &&
+              s.employeeId === detail.employeeId &&
+              s.periodEnd === detail.periodEnd
           )}
+          attendance={attendance
+            .filter((r) => r.employeeId === detail.employeeId && r.date >= detail.periodStart && r.date <= detail.periodEnd)
+            .sort((a, b) => a.date.localeCompare(b.date))}
           employees={employees}
           settings={settings}
           onClose={closeDetail}

@@ -42,6 +42,7 @@ try {
     authLoginAdmin: (pin) => ipcRenderer.invoke('auth:loginAdmin', pin),
     authLoginEmployee: (employeeId, pin) => ipcRenderer.invoke('auth:loginEmployee', employeeId, pin),
     authVerifyEmployeePin: (employeeId, pin) => ipcRenderer.invoke('auth:verifyEmployeePin', employeeId, pin),
+    authChangeEmployeePin: (currentPin, newPin) => ipcRenderer.invoke('auth:changeEmployeePin', currentPin, newPin),
     authVerifySecurityAnswers: (answers) => ipcRenderer.invoke('auth:verifySecurityAnswers', answers),
     authResetAdminPin: (answers, newPin) => ipcRenderer.invoke('auth:resetAdminPin', answers, newPin),
     authCreateOffice: (settings) => ipcRenderer.invoke('auth:createOffice', settings),

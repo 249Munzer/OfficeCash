@@ -313,6 +313,20 @@ html.dark .shadow-rose-100 {
 }
 
 /* Table row dividers */
+/* تبويبات الأقسام: خط ذهبي رفيع تحت القسم الحالي */
+.oc-tab {
+  border-bottom: 2px solid transparent;
+}
+.oc-tab.is-active {
+  border-bottom-color: var(--oc-gold);
+}
+html.dark button.oc-tab:hover {
+  background-color: transparent !important;
+}
+html.dark button.oc-tab:not(.is-active):not(:hover) {
+  color: var(--oc-ink-muted) !important;
+}
+
 html.dark .divide-slate-100 > * {
   border-color: var(--oc-border) !important;
 }
@@ -373,7 +387,7 @@ html.dark textarea {
 
 html.dark input::placeholder,
 html.dark textarea::placeholder {
-  color: #64748b !important;
+  color: #9f9686 !important;
 }
 
 /* Header & Sidebar Specific Alignment */
@@ -559,9 +573,9 @@ html.dark .oc-skeleton::after {
 
 /* Dark mode: charcoal primary buttons would vanish on a charcoal surface,
    so primary actions switch to bronze-gold there. */
-html.dark .bg-blue-600 { background-color: #9a7b4f !important; }
+html.dark .bg-blue-600 { background-color: #84683f !important; } /* white text 5.2:1 */
 html.dark .bg-blue-700,
-html.dark .hover\:bg-blue-700:hover { background-color: #84683f !important; }
+html.dark .hover\:bg-blue-700:hover { background-color: #745a35 !important; }
 
 /* ----------------------------------------------------------------
    Charcoal navigation rail (sidebar + header brand block).

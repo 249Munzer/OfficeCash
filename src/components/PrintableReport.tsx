@@ -112,7 +112,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             </div>
           </div>
 
-          <div className="text-left dir-ltr">
+          <div className="rtl:text-left ltr:text-right dir-ltr">
             <div className="text-sm font-bold text-slate-800">OfficeCash Financial Report</div>
             <div className="text-xs text-slate-500 mt-1">{t('issueDateLabel')}</div>
             <div className="text-xs font-bold text-slate-900">{formatDateArabic(reportDate, lang)}</div>
@@ -155,7 +155,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
           <h2 className="text-xs font-bold text-slate-800 mb-2 border-b pb-1">
             {t('entriesDetailsTitle', { count: String(entries.length) })}
           </h2>
-          <table className="w-full text-right text-xs border border-slate-300 border-collapse">
+          <table className="w-full text-start text-xs border border-slate-300 border-collapse">
             <thead className="bg-slate-200 text-slate-900 font-bold">
               <tr>
                 <th className="p-2 border border-slate-300">#</th>
@@ -182,7 +182,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             </tbody>
             <tfoot className="bg-slate-100 font-bold border-t-2 border-slate-900">
               <tr>
-                <td colSpan={5} className="p-2 border border-slate-300 text-left">{t('totalLabel')}</td>
+                <td colSpan={5} className="p-2 border border-slate-300 text-end">{t('totalLabel')}</td>
                 <td className="p-2 border border-slate-300 dir-ltr font-black">{totalRevenue} {settings.currency}</td>
                 <td className="p-2 border border-slate-300"></td>
               </tr>
@@ -196,7 +196,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
             <h2 className="text-xs font-bold text-slate-800 mb-2 border-b pb-1">
               {t('expensesDetailsTitle', { count: String(expenses.length) })}
             </h2>
-            <table className="w-full text-right text-xs border border-slate-300 border-collapse">
+            <table className="w-full text-start text-xs border border-slate-300 border-collapse">
               <thead className="bg-slate-200 text-slate-900 font-bold">
                 <tr>
                   <th className="p-2 border border-slate-300">{t('categoryLabel')}</th>

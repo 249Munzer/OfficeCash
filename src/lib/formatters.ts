@@ -81,6 +81,10 @@ export function formatShortDate(dateStr: string, lang: Language = 'ar'): string 
  * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
  * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
  */
+export function formatPeriod(from: string, to: string, lang: Language = 'ar'): string {
+  return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
+}
+
 export function shortName(fullName: string): string {
   const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length <= 2) return parts.join(' ');

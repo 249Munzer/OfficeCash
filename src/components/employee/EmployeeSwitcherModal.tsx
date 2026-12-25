@@ -95,7 +95,7 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
               <button
                 key={emp.id}
                 onClick={() => handleEmployeeCardClick(emp)}
-                className={`p-4 rounded-2xl border text-right transition-all flex items-center gap-3 cursor-pointer ${
+                className={`p-4 rounded-2xl border text-start transition-all flex items-center gap-3 cursor-pointer ${
                   isCurrent
                     ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/20'
                     : isPending

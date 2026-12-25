@@ -6,21 +6,27 @@
 /** تفاصيل سند مستحقات: المبلغ وطريقة حسابه، مراحل التأكيد والصرف، ومعاملات فترته. */
 import React, { useEffect } from 'react';
 import { X } from 'lucide-react';
-import { Employee, FinancialEntry, OfficeSettings, Settlement } from '../types';
+import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, Settlement } from '../types';
 import {
   formatCurrency,
+  formatPeriod,
   formatShortDate,
   formatTimeArabic,
   getDateStringFrom,
   getPaymentMethodLabel,
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
+import { formatWorkedDuration, isMissingClockOut, workedMinutes } from '../lib/attendance';
+import { isSalarySettlement } from '../lib/salary';
+import { getTodayDateString } from '../lib/formatters';
 import { SettlementStatusBadge } from './SettlementStatusBadge';
 
 interface SettlementDetailModalProps {
   settlement: Settlement;
   /** معاملات الموظف ضمن فترة السند */
   entries: FinancialEntry[];
+  /** حضور الموظف ضمن الفترة، يظهر في سند الراتب */
+  attendance: AttendanceRecord[];
   /** سندات أخرى لنفس الموظف ونفس اليوم */
   siblings: Settlement[];
   employees: Employee[];
@@ -32,6 +38,7 @@ interface SettlementDetailModalProps {
 export const SettlementDetailModal: React.FC<SettlementDetailModalProps> = ({
   settlement: s,
   entries,
+  attendance,
   siblings,
   employees,
   settings,
@@ -63,15 +70,17 @@ export const SettlementDetailModal: React.FC<SettlementDetailModalProps> = ({
       ? t('createdByAdmin')
       : nameOf(s.createdBy) ?? s.employeeName;
 
-  const period =
-    s.periodStart === s.periodEnd
-      ? formatShortDate(s.periodEnd, lang)
-      : `${formatShortDate(s.periodStart, lang)} – ${formatShortDate(s.periodEnd, lang)}`;
+  const isSalary = isSalarySettlement(s);
+  const today = getTodayDateString();
 
   const facts: [string, string][] = [
-    [t('detailPeriod'), period],
-    [t('detailGross'), money(s.grossRevenue)],
-    [t('detailRate'), `${Math.round(s.commissionRate * 10000) / 100}%`],
+    [t('detailPeriod'), formatPeriod(s.periodStart, s.periodEnd, lang)],
+    ...(isSalary
+      ? ([[t('salaryComputed'), money(s.grossRevenue)]] as [string, string][])
+      : ([
+          [t('detailGross'), money(s.grossRevenue)],
+          [t('detailRate'), `${Math.round(s.commissionRate * 10000) / 100}%`],
+        ] as [string, string][])),
     [t('detailCreatedBy'), creator],
     [t('detailCreated'), stamp(s.createdAt)],
     [t('detailEmployeeConfirmed'), stamp(s.employeeConfirmedAt)],
@@ -116,6 +125,36 @@ export const SettlementDetailModal: React.FC<SettlementDetailModalProps> = ({
             ))}
           </dl>
 
+          {isSalary ? (
+          <div>
+            <h4 className="text-sm font-bold text-slate-900">
+              {t('tabAttendance')} <span className="text-slate-500 font-medium">({attendance.length})</span>
+            </h4>
+            {attendance.length === 0 ? (
+              <p className="text-xs text-slate-500 mt-2">{t('attendanceEmpty')}</p>
+            ) : (
+              <ul className="mt-2 divide-y divide-slate-100 border-y border-slate-200">
+                {attendance.map((r) => {
+                  const missing = isMissingClockOut(r, today);
+                  return (
+                    <li key={r.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
+                      <span>
+                        <span className="font-bold text-slate-900">{formatShortDate(r.date, lang)}</span>{' '}
+                        <span className="text-xs text-slate-500">
+                          {formatTimeArabic(r.clockIn, lang)} –{' '}
+                          {r.clockOut ? formatTimeArabic(r.clockOut, lang) : missing ? t('clockOutMissing') : t('statusWorking')}
+                        </span>
+                      </span>
+                      <span className="font-bold text-slate-900 tabular-nums shrink-0">
+                        {missing ? '—' : formatWorkedDuration(workedMinutes(r), lang)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+          ) : (
           <div>
             <h4 className="text-sm font-bold text-slate-900">
               {t('detailEntries')} <span className="text-slate-500 font-medium">({entries.length})</span>
@@ -139,6 +178,7 @@ export const SettlementDetailModal: React.FC<SettlementDetailModalProps> = ({
               </ul>
             )}
           </div>
+          )}
         </div>
 
         {onPay && s.status !== 'paid' && (

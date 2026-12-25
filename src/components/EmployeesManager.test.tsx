@@ -4,7 +4,7 @@ import { EmployeesManager } from './EmployeesManager';
 import { ToastProvider } from './Toast/ToastProvider';
 import { translations } from '../lib/i18n';
 import { Employee, EmployeeContract, FinancialEntry, OfficeSettings } from '../types';
-import { getTodayDateString } from '../lib/formatters';
+import { getDateStringFrom, getTodayDateString } from '../lib/formatters';
 
 const ar = translations.ar;
 const today = getTodayDateString();
@@ -21,6 +21,7 @@ const setup = (contract: EmployeeContract, entries: FinancialEntry[] = []) => {
         employees={[employee]}
         entries={entries}
         settlements={[]}
+        attendance={[]}
         settings={settings}
         onAddEmployee={vi.fn()}
         onUpdateEmployee={onUpdate}
@@ -68,5 +69,38 @@ describe('EmployeesManager — compensation change', () => {
     setup({ mode: 'percentage', commissionRate: 0.25 }, [owed('2026-01-10')]);
     fireEvent.click(screen.getByTitle(ar.delete));
     expect(screen.getByText(/مستحقات غير مُصفّاة.*25/)).toBeTruthy();
+  });
+});
+
+describe('EmployeesManager — salary', () => {
+  const yesterdayOf = (n: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - n);
+    return getDateStringFrom(d);
+  };
+
+  it('starts a new salary today by default', () => {
+    const onUpdate = setup({ mode: 'percentage', commissionRate: 0.25 });
+    switchMode(ar.compModeSalary);
+    fireEvent.change(screen.getAllByRole('spinbutton')[0], { target: { value: '3000' } });
+    save();
+    expect(onUpdate.mock.calls[0][0].contract).toMatchObject({ mode: 'salary', salaryFrom: today });
+  });
+
+  it('blocks leaving a salary that is still unpaid, and keeps the start date on other edits', () => {
+    const contract: EmployeeContract = { mode: 'salary', salaryAmount: 3000, salaryCycle: 'monthly', salaryFrom: yesterdayOf(5) };
+    const onUpdate = setup(contract);
+    switchMode(ar.compModePercentage);
+    save();
+    expect(onUpdate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: ar.compModeSalary }));
+    save();
+    expect(onUpdate.mock.calls[0][0].contract).toMatchObject(contract);
+  });
+
+  it('records the last salary day when an employee is disabled', () => {
+    const onUpdate = setup({ mode: 'salary', salaryAmount: 3000, salaryCycle: 'monthly', salaryFrom: yesterdayOf(5) });
+    fireEvent.click(screen.getByRole('button', { name: ar.disableBtn }));
+    expect(onUpdate.mock.calls[0][0]).toMatchObject({ isActive: false, contract: { salaryTo: today } });
   });
 });

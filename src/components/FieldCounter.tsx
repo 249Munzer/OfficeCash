@@ -16,7 +16,7 @@ export const FieldCounter: React.FC<FieldCounterProps> = ({ value, max }) => {
   const atLimit = length >= max;
   return (
     <p
-      className={`text-[11px] mt-1 text-left tabular-nums ${atLimit ? 'text-amber-600 font-bold' : 'text-slate-400'}`}
+      className={`text-[11px] mt-1 text-end tabular-nums ${atLimit ? 'text-amber-600 font-bold' : 'text-slate-400'}`}
       aria-live="polite"
       data-testid="field-counter"
     >

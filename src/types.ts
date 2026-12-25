@@ -8,7 +8,7 @@ export type AttendanceStatus = 'working' | 'break' | 'done';
 
 export type SettlementStatus = 'pending' | 'confirmed' | 'paid';
 
-export type SettlementType = 'daily_commission' | 'weekly' | 'monthly';
+export type SettlementType = 'daily_commission' | 'daily_salary' | 'weekly' | 'monthly';
 
 export interface BreakInterval {
   start: string;
@@ -23,6 +23,10 @@ export interface EmployeeContract {
   requiresAttendance?: boolean;
   /** بداية استحقاق النسبة (YYYY-MM-DD) عند التحويل من راتب؛ ما قبلها غطّاه الراتب */
   commissionFrom?: string;
+  /** أول يوم يُحتسب عنه الراتب (YYYY-MM-DD) */
+  salaryFrom?: string;
+  /** آخر يوم راتب عند إيقاف الموظف */
+  salaryTo?: string;
 }
 
 export interface Employee {

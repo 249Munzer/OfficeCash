@@ -287,9 +287,9 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all dir-ltr text-right"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all dir-ltr rtl:text-right"
                 />
-                <span className="absolute left-3 top-3.5 text-xs font-bold text-slate-400">
+                <span className="absolute end-3 top-3.5 text-xs font-bold text-slate-400">
                   {settings.currency}
                 </span>
               </div>
