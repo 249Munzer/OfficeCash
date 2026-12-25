@@ -365,7 +365,7 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           >
             <button
               onClick={handleClose}
-              className="absolute top-4 right-4 w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
+              className="absolute top-4 start-4 w-8 h-8 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-500 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 flex items-center justify-center transition-colors cursor-pointer"
               title={t('fpCloseBtn')}
             >
               <X className="w-4 h-4" />

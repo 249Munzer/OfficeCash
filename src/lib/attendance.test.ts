@@ -6,6 +6,7 @@ import {
   startBreak,
   endBreak,
   finishDay,
+  correctClockOut,
   workedMinutes,
   formatWorkedDuration,
 } from './attendance';
@@ -79,6 +80,32 @@ describe('finishDay', () => {
   it('لا يغلق يوماً منتهياً مرتين', () => {
     const r = finishDay(record({ status: 'done', clockOut: '16:00:00' }), '17:00:00');
     expect(r.clockOut).toBe('16:00:00');
+  });
+});
+
+describe('correctClockOut (تصحيح المدير)', () => {
+  const today = '2026-08-08';
+  it('يغلق يوماً سابقاً نُسي انصرافه فتُحسب ساعاته', () => {
+    const r = correctClockOut(record(), '16:30', today);
+    expect(r).toMatchObject({ status: 'done', clockOut: '16:30:00', clockIn: '08:00:00' });
+    expect(workedMinutes(r)).toBe(510);
+  });
+  it('يغلق استراحة بقيت مفتوحة عند وقت الانصراف', () => {
+    const r = correctClockOut(record({ status: 'break', breaks: [{ start: '15:00:00' }] }), '16:00', today);
+    expect(r).toMatchObject({ status: 'done', breaks: [{ start: '15:00:00', end: '16:00:00' }] });
+  });
+  it('يصحح وقتاً أُدخل خطأً، ومعه الاستراحة التي أُغلقت به', () => {
+    const wrong = correctClockOut(record({ status: 'break', breaks: [{ start: '15:00:00' }] }), '23:00', today)!;
+    expect(correctClockOut(wrong, '16:00', today)).toMatchObject({ clockOut: '16:00:00', breaks: [{ start: '15:00:00', end: '16:00:00' }] });
+  });
+  it('يرفض وقتاً قبل آخر وقت مسجّل أو غير صالح', () => {
+    expect(correctClockOut(record(), '07:59', today)).toBeNull();
+    expect(correctClockOut(record({ breaks: [{ start: '12:00:00', end: '12:30:00' }] }), '12:15', today)).toBeNull();
+    expect(correctClockOut(record(), '', today)).toBeNull();
+    expect(correctClockOut(record(), '25:00', today)).toBeNull();
+  });
+  it('لا يمس يوم اليوم: الموظف ما زال يعمل', () => {
+    expect(correctClockOut(record(), '16:00', '2026-08-06')).toBeNull();
   });
 });
 

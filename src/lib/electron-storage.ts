@@ -95,6 +95,10 @@ declare global {
       authLoginAdmin: (pin: string) => Promise<DesktopLoginResult>;
       authLoginEmployee: (employeeId: string, pin: string) => Promise<DesktopLoginResult>;
       authVerifyEmployeePin: (employeeId: string, pin: string) => Promise<{ ok: boolean; lockedMs: number }>;
+      authChangeEmployeePin: (
+        currentPin: string,
+        newPin: string
+      ) => Promise<{ ok: boolean; error?: 'wrong-pin' | 'locked' | 'invalid-pin'; lockedMs: number }>;
       authVerifySecurityAnswers: (
         answers: Array<{ questionId: string; answer: string }>
       ) => Promise<{ valid: boolean; error?: 'answers' | 'unavailable'; lockedMs: number }>;

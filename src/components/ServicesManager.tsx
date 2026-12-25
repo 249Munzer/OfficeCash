@@ -206,13 +206,13 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
       {/* Filters Bar */}
       <div className="bg-white border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md w-full">
-          <Search className="w-4 h-4 absolute right-3.5 top-2.5 text-slate-400" />
+          <Search className="w-4 h-4 absolute start-3.5 top-2.5 text-slate-400" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder={t('searchServicePlaceholder')}
-            className="w-full bg-slate-50 border border-slate-200 rounded-full pr-10 pl-4 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full bg-slate-50 border border-slate-200 rounded-full ps-10 pe-4 py-2 text-xs font-medium focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
 
@@ -250,7 +250,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
       {/* Services Table */}
       <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
         <div className="overflow-x-auto">
-          <table className="w-full text-right text-xs">
+          <table className="w-full text-start text-xs">
             <thead className="bg-slate-50 text-slate-400 font-medium border-b border-slate-100">
               <tr>
                 <th className="px-5 py-3.5">{t('thServiceTransaction')}</th>
@@ -286,13 +286,13 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                         </span>
                       )}
                     </td>
-                    <td className="px-5 py-3.5 font-black text-slate-900 dir-ltr text-right">
+                    <td className="px-5 py-3.5 font-black text-slate-900 dir-ltr rtl:text-right">
                       {formatCurrency(srv.defaultPrice, settings.currency, lang)}
                     </td>
                     <td className="px-5 py-3.5 font-bold text-slate-700">
                       {t('timesUnit', { count: srvEntries.length })}
                     </td>
-                    <td className="px-5 py-3.5 font-black text-emerald-600 dir-ltr text-right">
+                    <td className="px-5 py-3.5 font-black text-emerald-600 dir-ltr rtl:text-right">
                       {formatCurrency(srvRevenue, settings.currency, lang)}
                     </td>
                     <td className="px-5 py-3.5">
@@ -395,7 +395,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                   required
                   value={defaultPrice}
                   onChange={(e) => setDefaultPrice(e.target.value)}
-                  className="w-full border border-slate-200 rounded-xl p-2.5 font-bold dir-ltr text-right"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 font-bold dir-ltr rtl:text-right"
                 />
               </div>
 
@@ -476,7 +476,7 @@ export const ServicesManager: React.FC<ServicesManagerProps> = ({
                       defaultPrice: parseFloat(e.target.value) || 0,
                     })
                   }
-                  className="w-full border border-slate-200 rounded-xl p-2.5 font-bold dir-ltr text-right"
+                  className="w-full border border-slate-200 rounded-xl p-2.5 font-bold dir-ltr rtl:text-right"
                 />
               </div>
 

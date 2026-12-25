@@ -91,7 +91,7 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
           >
             <button
               onClick={onClose}
-              className="absolute left-4 top-4 text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
+              className="absolute end-4 top-4 text-slate-400 hover:text-slate-600 p-1 rounded-full hover:bg-slate-100 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>

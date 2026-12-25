@@ -69,6 +69,34 @@ export function finishDay(record: AttendanceRecord, time?: string): AttendanceRe
   return { ...record, breaks, status: 'done', clockOut: time ?? getCurrentTimeString() };
 }
 
+/** السجل قبل إغلاقه: استراحة أُغلقت بوقت الانصراف نفسه تعود مفتوحة لتتبع الوقت الجديد. */
+function reopened(record: AttendanceRecord): AttendanceRecord {
+  const { clockOut, ...rest } = record;
+  const last = record.breaks[record.breaks.length - 1];
+  if (last && (!last.end || last.end === clockOut)) {
+    return { ...rest, status: 'break', breaks: [...record.breaks.slice(0, -1), { start: last.start }] };
+  }
+  return { ...rest, status: 'working' };
+}
+
+/** آخر وقت مسجّل في اليوم (حضور أو استراحة)؛ الانصراف لا يسبقه. */
+export function earliestClockOut(record: AttendanceRecord): string {
+  const open = reopened(record);
+  return [open.clockIn, ...open.breaks.flatMap((b) => (b.end ? [b.start, b.end] : [b.start]))].reduce((a, b) =>
+    toMinutes(b) > toMinutes(a) ? b : a
+  );
+}
+
+/**
+ * تصحيح المدير لانصراف يوم سابق (منسي أو خاطئ). يعيد null إن كان الوقت غير صالح
+ * أو قبل آخر وقت مسجّل، أو كان اليوم لم ينتهِ بعد.
+ */
+export function correctClockOut(record: AttendanceRecord, time: string, today: string): AttendanceRecord | null {
+  if (record.date >= today || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) return null;
+  if (toMinutes(time) < toMinutes(earliestClockOut(record))) return null;
+  return finishDay(reopened(record), `${time}:00`);
+}
+
 function toMinutes(t: string): number {
   const parts = t.split(':');
   const h = parseInt(parts[0] ?? '0', 10);
@@ -94,9 +122,21 @@ export function workedMinutes(record: AttendanceRecord | null, now?: Date): numb
   return Math.max(0, total);
 }
 
-export function formatWorkedDuration(minutes: number): string {
+/** مجموع الاستراحات بالدقائق؛ الاستراحة المفتوحة تُحسب حتى الخروج أو الآن. */
+export function breakMinutes(record: AttendanceRecord, now: Date = new Date()): number {
+  const end = toMinutes(record.clockOut ?? `${now.getHours()}:${now.getMinutes()}`);
+  return record.breaks.reduce((sum, b) => sum + Math.max(0, (b.end ? toMinutes(b.end) : end) - toMinutes(b.start)), 0);
+}
+
+/** يوم سابق نُسي فيه تسجيل الانصراف. */
+export function isMissingClockOut(record: AttendanceRecord, today: string): boolean {
+  return record.date < today && !record.clockOut;
+}
+
+export function formatWorkedDuration(minutes: number, lang: 'ar' | 'en' = 'ar'): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
+  if (lang === 'en') return h <= 0 ? `${m}m` : `${h}h ${m}m`;
   if (h <= 0) return `${m} د`;
   return `${h}س ${m}د`;
 }

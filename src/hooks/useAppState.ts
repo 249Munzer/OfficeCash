@@ -128,16 +128,6 @@ export function useAppState() {
     loadInitialData();
   }, []);
 
-  // تطبيق مظهر الوضع الداكن/الفاتح على عنصر <html> تبعاً لإعداد المظهر المحفوظ
-  useEffect(() => {
-    const htmlEl = document.documentElement;
-    if (settings?.theme === 'dark') {
-      htmlEl.classList.add('dark');
-    } else {
-      htmlEl.classList.remove('dark');
-    }
-  }, [settings?.theme]);
-
   // CRUD Operations
   const updateSettings = useCallback(async (newSettings: OfficeSettings) => {
     setSettings(newSettings);

@@ -261,18 +261,18 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
                 min="0"
                 value={openingCash}
                 onChange={(e) => setOpeningCash(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr text-right"
+                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr rtl:text-right"
               />
             </div>
             <div>
               <span className="block text-xs font-bold text-slate-700 mb-1">{t('cashExpensesLabel')}</span>
-              <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-base font-bold text-rose-700 dir-ltr text-right">
+              <div className="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2.5 text-base font-bold text-rose-700 dir-ltr rtl:text-right">
                 {formatCurrency(drawer.cashExpenses, settings.currency, lang)}
               </div>
             </div>
             <div>
               <span className="block text-xs font-bold text-slate-700 mb-1">{t('expectedCashLabel')}</span>
-              <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 text-base font-black text-blue-800 dir-ltr text-right" title={t('expectedCashFormula')}>
+              <div className="bg-blue-50 border border-blue-200 rounded-xl px-3 py-2.5 text-base font-black text-blue-800 dir-ltr rtl:text-right" title={t('expectedCashFormula')}>
                 {formatCurrency(drawer.expectedCash, settings.currency, lang)}
               </div>
               <span className="block text-[11px] text-slate-400 mt-1">{t('expectedCashFormula')}</span>
@@ -290,9 +290,9 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
                   step="any"
                   value={physicalCash}
                   onChange={(e) => setPhysicalCash(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr text-right"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr rtl:text-right"
                 />
-                <span className="absolute left-3 top-3 text-xs font-bold text-slate-400">
+                <span className="absolute end-3 top-3 text-xs font-bold text-slate-400">
                   {settings.currency}
                 </span>
               </div>
@@ -395,7 +395,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
               {t('noClosedDays')}
             </p>
           ) : (
-            <div className="space-y-3 max-h-[500px] overflow-y-auto pr-1">
+            <div className="space-y-3 max-h-[500px] overflow-y-auto ps-1">
               {dayClosings.map((c) => (
                 <div
                   key={c.id}

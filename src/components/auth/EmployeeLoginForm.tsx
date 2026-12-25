@@ -76,7 +76,7 @@ export const EmployeeLoginForm: React.FC<EmployeeLoginFormProps> = ({
                   setSelectedEmpId(emp.id);
                   setErrorMsg(null);
                 }}
-                className={`p-3 rounded-2xl text-right border transition-all flex items-center gap-3 cursor-pointer ${
+                className={`p-3 rounded-2xl text-start border transition-all flex items-center gap-3 cursor-pointer ${
                   isSelected
                     ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/30 text-slate-900 dark:bg-blue-900/40 dark:text-white'
                     : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100 dark:bg-slate-800/80 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'
@@ -105,7 +105,7 @@ export const EmployeeLoginForm: React.FC<EmployeeLoginFormProps> = ({
           {t('empPinNameLabel', { name: selectedEmp?.name || t('roleEmployee') })}
         </label>
         <div className="relative">
-          <KeyRound className="w-4 h-4 text-slate-500 absolute right-3 top-3.5" />
+          <KeyRound className="w-4 h-4 text-slate-500 absolute start-3 top-3.5" />
           <input
             type="password"
             required
@@ -115,7 +115,7 @@ export const EmployeeLoginForm: React.FC<EmployeeLoginFormProps> = ({
             value={pin}
             onChange={(e) => setPin(e.target.value)}
             placeholder={t('empPinPlaceholder')}
-            className="w-full pr-9 pl-4 py-3 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
+            className="w-full rtl:pr-9 rtl:pl-4 ltr:pl-9 ltr:pr-4 py-3 bg-white border border-slate-300 text-slate-900 dark:bg-slate-950 dark:border-slate-800 dark:text-white rounded-xl text-sm font-mono font-bold focus:outline-none focus:ring-2 focus:ring-blue-500"
           />
         </div>
         <span className="text-xs text-slate-500 dark:text-slate-400 mt-1 block">

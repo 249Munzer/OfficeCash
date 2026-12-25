@@ -131,7 +131,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
         </div>
 
         <div className="flex items-center gap-4">
-          <div className="bg-white border border-slate-100 rounded-2xl px-5 py-2.5 text-right">
+          <div className="bg-white border border-slate-100 rounded-2xl px-5 py-2.5 text-start">
             <span className="text-xs text-rose-600 font-bold block">{t('totalRecordedExpenses')}</span>
             <span className="text-lg font-black text-rose-700 dir-ltr">
               {formatCurrency(totalExpenseAmount, settings.currency, lang)}
@@ -223,7 +223,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
                 placeholder="0.00"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dir-ltr text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-bold text-slate-900 dir-ltr rtl:text-right focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
               <button
                 type="submit"
@@ -245,7 +245,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
+            <table className="w-full text-start text-xs">
               <thead className="bg-slate-50 text-slate-400 font-medium border-b border-slate-100">
                 <tr>
                   <th className="px-5 py-3.5">{t('thDateAndTime')}</th>
@@ -268,7 +268,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
                       </span>
                     </td>
                     <td className="px-5 py-3.5 font-medium text-slate-900">{exp.statement}</td>
-                    <td className="px-5 py-3.5 font-black text-rose-600 dir-ltr text-right">
+                    <td className="px-5 py-3.5 font-black text-rose-600 dir-ltr rtl:text-right">
                       {formatCurrency(exp.amount, settings.currency, lang)}
                     </td>
                     <td className="px-5 py-3.5 text-center">

@@ -116,7 +116,7 @@ export const LegalModal: React.FC<LegalModalProps> = ({
                       {section.heading}
                     </h4>
                   </div>
-                  <p className="text-[13px] leading-6 text-slate-600 dark:text-slate-300 pr-2 pl-2 first:pr-0">
+                  <p className="text-[13px] leading-6 text-slate-600 dark:text-slate-300 ps-2 pe-2 first:ps-0">
                     {section.body}
                   </p>
                 </div>

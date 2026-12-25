@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ReportsScreen } from './ReportsScreen';
+import { ToastProvider } from './Toast/ToastProvider';
 import { getTodayDateString, getDateStringFrom, formatCurrency } from '../lib/formatters';
 import { translations } from '../lib/i18n';
 import { FinancialEntry, Expense, Employee, Service, OfficeSettings } from '../types';
@@ -85,7 +86,10 @@ function renderReports(entries: FinancialEntry[], expenses: Expense[], onPrintRe
       expenses={expenses}
       employees={employees}
       services={services}
+      attendance={[]}
+      settlements={[]}
       settings={settings}
+      onUpdateAttendance={vi.fn()}
       onPrintReport={onPrintReport}
     />
   );
@@ -149,5 +153,48 @@ describe('ReportsScreen', () => {
     expect(ids).toContain('today-cash');
     expect(ids).toContain('month-card');
     expect(ids).not.toContain('prev-cash');
+  });
+});
+
+describe('ReportsScreen — attendance and salaries', () => {
+  const today = getTodayDateString();
+  const employee = { id: 'e1', name: 'أحمد', username: 'a', passwordPin: 'x', color: '#000', isActive: true, createdAt: today } as Employee;
+  const show = (over: Partial<React.ComponentProps<typeof ReportsScreen>> = {}) =>
+    render(
+      <ToastProvider>
+        <ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} onUpdateAttendance={vi.fn()} {...over} />
+      </ToastProvider>
+    );
+
+  it('lists start time, breaks and hours per employee, with the days behind them', () => {
+    show({
+      attendance: [
+        { id: 'r', employeeId: 'e1', date: today, clockIn: '08:00:00', clockOut: '16:00:00', breaks: [{ start: '12:00:00', end: '12:30:00' }], status: 'done', createdAt: today },
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: ar.tabAttendance }));
+    const row = screen.getByRole('button', { name: 'أحمد' }).closest('tr')!;
+    expect(row.textContent).toContain('7س 30د');
+    expect(row.textContent).toContain('30 د');
+    expect(row.textContent).toContain('8:00');
+    fireEvent.click(screen.getByRole('button', { name: 'أحمد' }));
+    expect(screen.getByRole('listitem').textContent).toContain('4:00');
+  });
+
+  it('shows salaries approved this month as a separate line, not inside net profit', () => {
+    show({
+      settlements: [
+        { id: 's', employeeId: 'e1', employeeName: 'أحمد', type: 'monthly', periodStart: '2020-01-01', periodEnd: '2020-01-31', grossRevenue: 3000, amount: 2900, commissionRate: 0, status: 'paid', voucherNo: 'V', createdAt: new Date().toISOString(), createdBy: 'admin' },
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: ar.tabSettlement }));
+    expect(screen.getByText(ar.salariesApprovedMonth).parentElement!.textContent).toContain('2,900');
+    expect(screen.getByText(ar.netProfitSettlement).parentElement!.textContent).not.toContain('2,900');
+  });
+
+  it('has no salary line when none were approved', () => {
+    show();
+    fireEvent.click(screen.getByRole('button', { name: ar.tabSettlement }));
+    expect(screen.queryByText(ar.salariesApprovedMonth)).toBeNull();
   });
 });

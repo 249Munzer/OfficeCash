@@ -193,7 +193,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                 <li key={step.key}>
                   <button
                     onClick={step.go}
-                    className={`w-full flex items-center gap-3 p-3 rounded-lg border text-right cursor-pointer transition-colors ${
+                    className={`w-full flex items-center gap-3 p-3 rounded-lg border text-start cursor-pointer transition-colors ${
                       isNext ? 'border-blue-300 bg-blue-50 hover:bg-blue-100' : 'border-slate-200 hover:bg-slate-50'
                     }`}
                   >
@@ -285,7 +285,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
               className="text-xs text-blue-600 font-bold hover:underline flex items-center gap-1 cursor-pointer"
             >
               <span>{t('viewFullTodayLog')}</span>
-              <ChevronLeft className="w-3.5 h-3.5" />
+              <ChevronLeft className="w-3.5 h-3.5 ltr:rotate-180" />
             </button>
           </div>
 
@@ -305,7 +305,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             </div>
           ) : (
             <div className="flex-1 overflow-auto">
-              <table className="w-full text-right text-sm">
+              <table className="w-full text-start text-sm">
                 <thead className="bg-slate-50 text-xs text-slate-400">
                   <tr>
                     <th className="px-3 py-3 font-medium">{t('employee')}</th>

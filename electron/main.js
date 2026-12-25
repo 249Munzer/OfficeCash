@@ -255,6 +255,19 @@ function setupAuthHandlers() {
     return gate.attempt(`emp:${emp.id}`, () => verifyCredential(emp.passwordPin, pin).valid);
   });
 
+  // الموظف يغيّر رمزه بنفسه: لجلسته فقط، وبعد التحقق من رمزه الحالي بنفس حد المحاولات
+  handle('auth:changeEmployeePin', (currentPin, newPin) => {
+    const session = gate.current();
+    if (!session || session.role !== 'employee') throw new ForbiddenError('changeEmployeePin');
+    const emp = T.listRows(db, 'employees').find((e) => e.id === session.employeeId);
+    if (!emp || !emp.isActive) throw new ForbiddenError('changeEmployeePin');
+    if (!isValidSetupPin(newPin)) return { ok: false, error: 'invalid-pin', lockedMs: 0 };
+    const result = gate.attempt(`emp:${emp.id}`, () => verifyCredential(emp.passwordPin, currentPin).valid);
+    if (!result.ok) return { ok: false, error: result.lockedMs > 0 ? 'locked' : 'wrong-pin', lockedMs: result.lockedMs };
+    mutate(() => T.upsertRows(db, 'employees', [{ ...emp, passwordPin: hashCredential(newPin) }]));
+    return { ok: true, lockedMs: 0 };
+  });
+
   handle('auth:verifySecurityAnswers', (answers) => {
     let check = { valid: false, error: 'answers' };
     const result = gate.attempt('security', () => {

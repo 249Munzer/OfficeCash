@@ -81,6 +81,10 @@ export function formatShortDate(dateStr: string, lang: Language = 'ar'): string 
  * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
  * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
  */
+export function formatPeriod(from: string, to: string, lang: Language = 'ar'): string {
+  return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
+}
+
 export function shortName(fullName: string): string {
   const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length <= 2) return parts.join(' ');
@@ -162,13 +166,25 @@ export function getPaymentMethodBadgeClass(method: PaymentMethod): string {
 /**
  * Downloads a CSV file with UTF-8 BOM so Microsoft Excel correctly handles Arabic text
  */
+/**
+ * خلية CSV آمنة: نص يبدأ برمز صيغة (= + - @) ينفّذه Excel عند فتح الملف، فنسبقه بفاصلة عليا.
+ * وExcel بإعدادات تفصل بـ `;` قد يقسم الخلية من داخلها، فنحمي ما بعد الفواصل والأسطر أيضاً.
+ * الأرقام لا تتغيّر حتى تبقى قابلة للجمع.
+ */
+export function csvCell(cell: string | number | null | undefined): string {
+  let safe = String(cell ?? '');
+  if (typeof cell === 'string') {
+    safe = safe.replace(/([;\t\r\n][\s"']*)(?=[=+\-@])/g, "$1'");
+    if (/^[\s"']*[=+\-@]|^[\t\r\n]/.test(safe)) safe = `'${safe}`;
+  }
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportToCSV(filename: string, headers: string[], rows: (string | number)[][]) {
   const bom = '\uFEFF';
   const csvContent = [
-    headers.map(h => `"${h.replace(/"/g, '""')}"`).join(','),
-    ...rows.map(row =>
-      row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')
-    ),
+    headers.map(csvCell).join(','),
+    ...rows.map(row => row.map(csvCell).join(',')),
   ].join('\n');
 
   const blob = new Blob([bom + csvContent], { type: 'text/csv;charset=utf-8;' });

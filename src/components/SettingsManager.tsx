@@ -326,7 +326,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                     className="flex items-center justify-between gap-3 py-2 px-3 bg-slate-50 rounded-xl"
                   >
                     <span className="font-bold text-slate-500">{row.label}</span>
-                    <span className="font-bold text-slate-800 dir-ltr text-right">{row.value}</span>
+                    <span className="font-bold text-slate-800 dir-ltr rtl:text-right">{row.value}</span>
                   </div>
                 ))}
                 <div className="flex items-center justify-between gap-3 py-2 px-3 bg-blue-50 border border-blue-100 rounded-xl">
@@ -336,7 +336,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                 <div className="flex items-center justify-between gap-3 py-2 px-3 bg-slate-50 rounded-xl">
                   <span className="font-bold text-slate-500">{t('syncTokenLabel')}</span>
                   <span className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-slate-800 dir-ltr text-right truncate max-w-[180px]">
+                    <span className="font-mono font-bold text-slate-800 dir-ltr rtl:text-right truncate max-w-[180px]">
                       {settings.networkSyncCode || '—'}
                     </span>
                     <button
@@ -400,7 +400,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                       type="text"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 dir-ltr text-right"
+                      className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 dir-ltr rtl:text-right"
                     />
                   </div>
 
@@ -434,7 +434,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                     value={adminPinInput}
                     onChange={(e) => setAdminPinInput(e.target.value)}
                     placeholder={formData.adminPasswordPin ? t('adminPinChangePlaceholder') : t('adminPinNotSetPlaceholder')}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold text-blue-700 dir-ltr text-right"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold text-blue-700 dir-ltr rtl:text-right"
                   />
                   <span className="text-xs text-slate-400">{t('adminPinHint')}</span>
                 </div>
@@ -442,7 +442,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                 <div>
                   <label className="block font-bold text-slate-700 mb-1">{t('syncTokenLabel')}</label>
                   <div className="flex items-center gap-2">
-                    <div className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold text-slate-800 dir-ltr text-right truncate select-all">
+                    <div className="flex-1 bg-slate-100 border border-slate-200 rounded-xl px-3 py-2 font-mono font-bold text-slate-800 dir-ltr rtl:text-right truncate select-all">
                       {formData.networkSyncCode || '—'}
                     </div>
                     <button

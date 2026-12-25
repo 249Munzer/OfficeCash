@@ -23,9 +23,12 @@ import {
 import { getTodayDateString, formatShortDate } from './lib/formatters';
 import { makeT } from './lib/i18n';
 import { findUnsettledDays } from './lib/settlement';
+import { findSalaryDues, payableSalaryCount } from './lib/salary';
+import { EmployeePrefs, applyEmployeePrefs, loadEmployeePrefs, saveEmployeePrefs } from './lib/employeePrefs';
 import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError } from './lib/electron-storage';
 import type { OfficeRegistrationInput } from './lib/auth/registration';
 import { validateSession } from './lib/auth/session';
+import type { ChangePinResult } from './components/employee/MyAccount';
 import { AuthProvider, useAuthContext } from './auth/AuthProvider';
 
 // Components
@@ -84,7 +87,7 @@ function AppInner() {
 function AppContent() {
   // State Management
   const {
-    settings,
+    settings: officeSettings,
     employees,
     services,
     entries,
@@ -134,6 +137,37 @@ function AppContent() {
     logout: handleLogout,
     createOffice,
   } = useAuthContext();
+
+  // لغة ومظهر الموظف المسجّل يخصّانه على هذا الجهاز؛ المدير يرى إعدادات الجهاز كما هي
+  const sessionEmployeeId = authSession?.role === 'employee' ? authSession.employeeId : undefined;
+  const [prefsVersion, setPrefsVersion] = useState(0);
+  const settings = useMemo(
+    () =>
+      officeSettings && sessionEmployeeId
+        ? applyEmployeePrefs(officeSettings, loadEmployeePrefs(sessionEmployeeId))
+        : officeSettings,
+    // prefsVersion: إعادة القراءة بعد الحفظ
+    [officeSettings, sessionEmployeeId, prefsVersion]
+  );
+  const handleUpdatePrefs = useCallback(
+    (prefs: EmployeePrefs) => {
+      if (!sessionEmployeeId) return;
+      saveEmployeePrefs(sessionEmployeeId, { ...loadEmployeePrefs(sessionEmployeeId), ...prefs });
+      setPrefsVersion((v) => v + 1);
+    },
+    [sessionEmployeeId]
+  );
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', settings?.theme === 'dark');
+  }, [settings?.theme]);
+
+  // العربية من اليمين لليسار والإنجليزية من اليسار لليمين
+  useEffect(() => {
+    const lang = settings?.language ?? 'ar';
+    document.documentElement.lang = lang;
+    document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  }, [settings?.language]);
 
   // فحص الأمان (مرة واحدة بعد اكتمال التحميل):
   // إبطال أي جلسة منتهية الصلاحية أو لا يتطابق مكتبها مع بيانات المكتب الحالي
@@ -309,6 +343,27 @@ function AppContent() {
     return verifyEmployeePin(employeeId, pin, employees);
   }, [verifyEmployeePin, loginAsEmployee, currentUserRole, employees, settings]);
 
+  const handleChangeOwnPin = useCallback(
+    async (currentPin: string, newPin: string): Promise<ChangePinResult> => {
+      const me = employees.find((e) => e.id === sessionEmployeeId);
+      if (!me) return { ok: false, error: 'failed' };
+      try {
+        if (window.electronAPI?.authChangeEmployeePin) {
+          const result = await window.electronAPI.authChangeEmployeePin(currentPin, newPin);
+          if (result.ok) await reloadAll();
+          return result;
+        }
+        if (!(await verifyEmployeePin(me.id, currentPin, employees))) return { ok: false, error: 'wrong-pin' };
+        await updateEmployee({ ...me, passwordPin: newPin });
+        return { ok: true };
+      } catch (error) {
+        console.error('Failed to change PIN:', error);
+        return { ok: false, error: 'failed' };
+      }
+    },
+    [employees, sessionEmployeeId, verifyEmployeePin, updateEmployee, reloadAll]
+  );
+
   const handleNavigateWithGuard = (view: ViewMode) => {
     // If employee is logged in and trying to enter restricted Admin pages, require Admin auth
     const adminOnlyViews: ViewMode[] = ['dashboard', 'employees', 'settlements', 'expenses', 'day_closing', 'settings', 'reports'];
@@ -396,7 +451,11 @@ function AppContent() {
     () => (currentUserRole === 'admin' ? findUnsettledDays(entries, employees, settlements, today).length : 0),
     [currentUserRole, entries, employees, settlements, today]
   );
-  const adminDuesCount = pendingSettlementsCount + unsettledDaysCount;
+  const salaryDuesCount = useMemo(
+    () => (currentUserRole === 'admin' ? payableSalaryCount(findSalaryDues(employees, settlements, attendance, today)) : 0),
+    [currentUserRole, employees, settlements, attendance, today]
+  );
+  const adminDuesCount = pendingSettlementsCount + unsettledDaysCount + salaryDuesCount;
   const myPendingSettlementsCount = useMemo(
     () =>
       activeEmployee
@@ -468,6 +527,7 @@ function AppContent() {
         onOpenNotifications={handleOpenNotifications}
         hasSidebar={currentUserRole === 'admin'}
         onOpenNav={() => setIsNavOpen(true)}
+        showOfficeTotals={currentUserRole === 'admin'}
       />
 
       {/* Main Layout (Sidebar + Content Stage) */}
@@ -568,6 +628,7 @@ function AppContent() {
             <EmployeesManager
               employees={employees}
               entries={entries}
+              attendance={attendance}
               settlements={settlements}
               settings={settings}
               onAddEmployee={handleAddEmployee}
@@ -614,7 +675,10 @@ function AppContent() {
               expenses={expenses}
               employees={employees}
               services={services}
+              attendance={attendance}
+              settlements={settlements}
               settings={settings}
+              onUpdateAttendance={updateAttendance}
               onPrintReport={(_reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) =>
                 setPrintableData({
                   title: t('financialReportTitle', { title }),
@@ -643,6 +707,8 @@ function AppContent() {
               onUpdateAttendance={updateAttendance}
               onAddSettlement={addSettlement}
               onUpdateSettlement={updateSettlement}
+              onChangePin={handleChangeOwnPin}
+              onUpdatePrefs={handleUpdatePrefs}
               onSwitchToAdmin={() => {
                 if (currentUserRole === 'employee') {
                   openAuthModal('admin');
@@ -659,9 +725,11 @@ function AppContent() {
               settlements={settlements}
               entries={entries}
               employees={employees}
+              attendance={attendance}
               settings={settings}
               onUpdateSettlement={updateSettlement}
               onAddSettlement={addSettlement}
+              onUpdateEmployee={updateEmployee}
             />
           )}
 

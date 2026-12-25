@@ -18,10 +18,13 @@ import {
   Briefcase,
   Receipt,
   TrendingUp,
+  Clock,
   FileSpreadsheet,
 } from 'lucide-react';
 import {
+  AttendanceRecord,
   FinancialEntry,
+  Settlement,
   Expense,
   Employee,
   Service,
@@ -37,14 +40,21 @@ import {
   formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations } from '../lib/i18n';
-import { commissionTotalForEntries, computeNetIncome } from '../lib/settlement';
+import { commissionTotalForEntries, computeNetIncome, round2 } from '../lib/settlement';
+import { breakMinutes, isMissingClockOut, workedMinutes } from '../lib/attendance';
+import { buildAttendanceReport } from '../lib/attendanceReport';
+import { isSalarySettlement } from '../lib/salary';
+import { AttendanceReport } from './AttendanceReport';
 
 interface ReportsScreenProps {
   entries: FinancialEntry[];
   expenses: Expense[];
   employees: Employee[];
   services: Service[];
+  attendance: AttendanceRecord[];
+  settlements: Settlement[];
   settings: OfficeSettings;
+  onUpdateAttendance: (record: AttendanceRecord) => void;
   onPrintReport?: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) => void;
 }
 
@@ -53,7 +63,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   expenses,
   employees,
   services,
+  attendance,
+  settlements,
   settings,
+  onUpdateAttendance,
   onPrintReport,
 }) => {
   const today = getTodayDateString();
@@ -63,7 +76,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   const [dateFilter, setDateFilter] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('today');
   const [customStart, setCustomStart] = useState<string>(today);
   const [customEnd, setCustomEnd] = useState<string>(today);
-  const [activeTab, setActiveTab] = useState<'summary' | 'employees' | 'services' | 'monthly'>('summary');
+  const [activeTab, setActiveTab] = useState<'summary' | 'employees' | 'services' | 'attendance' | 'monthly'>('summary');
 
   // Compute start & end dates based on filter
   const getFilterRange = () => {
@@ -119,6 +132,18 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   const monthlyTotalExpenses = monthExpenses.reduce((sum, ex) => sum + ex.amount, 0);
   const monthlyCommission = commissionTotalForEntries(monthEntries, employees);
   const monthlyNetIncome = monthlyRevenue - monthlyTotalExpenses - monthlyCommission;
+
+  // بتاريخ الاعتماد: راتب الشهر المنتهي يُعتمد في الشهر التالي
+  const monthlySalaries = round2(
+    settlements
+      .filter((s) => {
+        if (!isSalarySettlement(s) || !s.createdAt) return false;
+        const approvedOn = getDateStringFrom(new Date(s.createdAt));
+        return approvedOn >= monthStart && approvedOn <= today;
+      })
+      .reduce((sum, s) => sum + s.amount, 0)
+  );
+  const attendanceRows = buildAttendanceReport(employees, attendance, range, today, now);
 
   // Financial totals
   const totalRevenue = filteredEntries.reduce((sum, e) => sum + e.amount, 0);
@@ -203,6 +228,14 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         srv.revenue,
       ]);
       exportToCSV(`${t('csvServicesName')}_${today}`, headers, rows);
+    } else if (activeTab === 'attendance') {
+      const rows = attendanceRows.flatMap((row) =>
+        row.records.map((r) => {
+          const missing = isMissingClockOut(r, today);
+          return [row.employeeName, r.date, r.clockIn, r.clockOut ?? '', missing ? '' : breakMinutes(r, now), missing ? '' : workedMinutes(r, now)];
+        })
+      );
+      exportToCSV(`${t('csvAttendanceName')}_${range.start}_${range.end}`, translations[lang].csvAttendanceHeaders, rows);
     }
   };
 
@@ -310,7 +343,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           </button>
 
           {dateFilter === 'custom' && (
-            <div className="flex items-center gap-2 mr-auto bg-slate-50 p-1 rounded-xl border">
+            <div className="flex items-center gap-2 ms-auto bg-slate-50 p-1 rounded-xl border">
               <input
                 type="date"
                 value={customStart}
@@ -411,6 +444,18 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
           </button>
 
           <button
+            onClick={() => setActiveTab('attendance')}
+            className={`px-5 py-3 text-xs font-bold flex items-center gap-2 border-b-2 whitespace-nowrap cursor-pointer transition-all ${
+              activeTab === 'attendance'
+                ? 'border-blue-600 text-blue-700 bg-white'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Clock className="w-4 h-4" />
+            <span>{t('tabAttendance')}</span>
+          </button>
+
+          <button
             onClick={() => setActiveTab('monthly')}
             className={`px-5 py-3 text-xs font-bold flex items-center gap-2 border-b-2 whitespace-nowrap cursor-pointer transition-all ${
               activeTab === 'monthly'
@@ -431,7 +476,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                 {t('entriesTableForRange', { label: range.label })}
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3">{t('date')}</th>
@@ -453,7 +498,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                           <span className="block truncate" title={e.serviceName}>{e.serviceName}</span>
                         </td>
                         <td className="px-4 py-2.5 text-slate-500 max-w-[12rem] truncate" title={e.statement || undefined}>{e.statement || '—'}</td>
-                        <td className="px-4 py-2.5 font-black dir-ltr text-right whitespace-nowrap">
+                        <td className="px-4 py-2.5 font-black dir-ltr rtl:text-right whitespace-nowrap">
                           {formatCurrency(e.amount, settings.currency, lang)}
                         </td>
                         <td className="px-4 py-2.5 font-bold">{getPaymentMethodLabel(e.paymentMethod, lang)}</td>
@@ -472,7 +517,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                 {t('employeeBreakdownTitle')}
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3">{t('thEmployeeName')}</th>
@@ -495,16 +540,16 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                           <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
                         </td>
                         <td className="px-4 py-3 font-semibold">{t('entriesCountUnit', { count: emp.entriesCount })}</td>
-                        <td className="px-4 py-3 font-black text-slate-900 dir-ltr text-right">
+                        <td className="px-4 py-3 font-black text-slate-900 dir-ltr rtl:text-right">
                           {formatCurrency(emp.revenue, settings.currency, lang)}
                         </td>
-                        <td className="px-4 py-3 text-emerald-700 font-bold dir-ltr text-right">
+                        <td className="px-4 py-3 text-emerald-700 font-bold dir-ltr rtl:text-right">
                           {formatCurrency(emp.cash, settings.currency, lang)}
                         </td>
-                        <td className="px-4 py-3 text-blue-700 font-bold dir-ltr text-right">
+                        <td className="px-4 py-3 text-blue-700 font-bold dir-ltr rtl:text-right">
                           {formatCurrency(emp.card, settings.currency, lang)}
                         </td>
-                        <td className="px-4 py-3 text-slate-700 font-bold dir-ltr text-right">
+                        <td className="px-4 py-3 text-slate-700 font-bold dir-ltr rtl:text-right">
                           {formatCurrency(emp.transfer, settings.currency, lang)}
                         </td>
                         <td className="px-4 py-3 font-bold text-slate-700">
@@ -525,7 +570,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                 {t('servicesBreakdownTitle')}
               </h3>
               <div className="overflow-x-auto">
-                <table className="w-full text-right text-xs">
+                <table className="w-full text-start text-xs">
                   <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
                     <tr>
                       <th className="px-4 py-3">{t('thServiceName')}</th>
@@ -542,11 +587,11 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                           <span className="block truncate" title={srv.name}>{srv.name}</span>
                         </td>
                         <td className="px-4 py-3 text-slate-500">{srv.category || t('serviceNoCategory')}</td>
-                        <td className="px-4 py-3 dir-ltr text-right">
+                        <td className="px-4 py-3 dir-ltr rtl:text-right">
                           {formatCurrency(srv.defaultPrice, settings.currency, lang)}
                         </td>
                         <td className="px-4 py-3 font-bold text-slate-800">{t('timesUnit', { count: srv.count })}</td>
-                        <td className="px-4 py-3 font-black text-emerald-800 dir-ltr text-right">
+                        <td className="px-4 py-3 font-black text-emerald-800 dir-ltr rtl:text-right">
                           {formatCurrency(srv.revenue, settings.currency, lang)}
                         </td>
                       </tr>
@@ -554,6 +599,15 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                   </tbody>
                 </table>
               </div>
+            </div>
+          )}
+
+          {activeTab === 'attendance' && (
+            <div className="space-y-6">
+              <h3 className="text-sm font-bold text-slate-900">
+                {t('attendanceReportTitle')} — {range.label}
+              </h3>
+              <AttendanceReport rows={attendanceRows} today={today} now={now} lang={lang} onUpdateAttendance={onUpdateAttendance} />
             </div>
           )}
 
@@ -607,6 +661,18 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     <span>{t('netProfitSettlement')}</span>
                     <strong className="dir-ltr">{formatCurrency(monthlyNetIncome, settings.currency, lang)}</strong>
                   </div>
+                  {monthlySalaries > 0 && (
+                    <>
+                      <div className="flex justify-between py-1 border-b text-rose-800">
+                        <span>{t('salariesApprovedMonth')}</span>
+                        <strong className="dir-ltr">- {formatCurrency(monthlySalaries, settings.currency, lang)}</strong>
+                      </div>
+                      <div className="flex justify-between py-2 font-black text-sm text-slate-900">
+                        <span>{t('netAfterSalaries')}</span>
+                        <strong className="dir-ltr">{formatCurrency(round2(monthlyNetIncome - monthlySalaries), settings.currency, lang)}</strong>
+                      </div>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
