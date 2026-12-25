@@ -309,6 +309,59 @@ export function findUnsettledDays(
   return result.sort((a, b) => a.date.localeCompare(b.date) || a.employeeName.localeCompare(b.employeeName, 'ar'));
 }
 
+/**
+ * اعتماد أيام سابقة غير مُصفّاة: تصفية `pending` لكل يوم عن الإيراد غير المُصفّى فقط.
+ * يُعاد الحساب من المعاملات والتصفيات الحالية، فاليوم الذي صُفّي في الأثناء (جهاز آخر) يُتجاهل.
+ */
+export function approveUnsettledDays(args: {
+  days: UnsettledDay[];
+  entries: FinancialEntry[];
+  employees: Employee[];
+  settlements: Settlement[];
+  now: string;
+}): Settlement[] {
+  const wanted = new Set(args.days.map((d) => `${d.employeeId}|${d.date}`));
+  const byDay = new Map<string, FinancialEntry[]>();
+  for (const e of args.entries) {
+    const key = `${e.employeeId}|${e.date}`;
+    if (!wanted.has(key)) continue;
+    const list = byDay.get(key) ?? [];
+    list.push(e);
+    byDay.set(key, list);
+  }
+
+  const working = [...args.settlements];
+  const created: Settlement[] = [];
+  for (const day of args.days) {
+    const employee = args.employees.find((e) => e.id === day.employeeId);
+    const dayEntries = byDay.get(`${day.employeeId}|${day.date}`);
+    if (!employee || !dayEntries) continue;
+
+    const settled = settledForDay(working, day.employeeId, day.date);
+    const base = buildDailySettlement({
+      employee,
+      entries: dayEntries,
+      date: day.date,
+      voucherNo: nextVoucherNo(day.date, working),
+      createdAt: args.now,
+    });
+    const grossRevenue = round2(base.grossRevenue - settled.gross);
+    const amount = round2(grossRevenue * base.commissionRate);
+    if (amount <= 0) continue;
+
+    const settlement: Settlement = {
+      ...base,
+      id: dailySettlementId(day.employeeId, day.date, settled.count),
+      grossRevenue,
+      amount,
+      createdBy: 'admin',
+    };
+    working.push(settlement);
+    created.push(settlement);
+  }
+  return created;
+}
+
 export interface EmployeeWallet {
   earnedTotal: number;
   pendingTotal: number;

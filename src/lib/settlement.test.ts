@@ -14,6 +14,7 @@ import {
   round2,
   computeNetIncome,
   findUnsettledDays,
+  approveUnsettledDays,
 } from './settlement';
 import { Employee, FinancialEntry, Settlement } from '../types';
 
@@ -413,5 +414,66 @@ describe('findUnsettledDays', () => {
     const result = findUnsettledDays(entries, employees, [], TODAY);
     expect(performance.now() - start).toBeLessThan(50);
     expect(result.length).toBeGreaterThan(0);
+  });
+});
+
+describe('approveUnsettledDays', () => {
+  const NOW = '2026-12-25T09:00:00.000Z';
+  const approve = (entries: FinancialEntry[], employees: Employee[], settlements: Settlement[] = []) => {
+    const days = findUnsettledDays(entries, employees, settlements, TODAY);
+    return { days, created: approveUnsettledDays({ days, entries, employees, settlements, now: NOW }) };
+  };
+
+  it('creates one pending settlement per day', () => {
+    const { created } = approve([dayEntry('2026-12-20', 100), dayEntry('2026-12-21', 200)], [emp()]);
+    expect(created).toHaveLength(2);
+    expect(created[0]).toMatchObject({
+      status: 'pending',
+      createdBy: 'admin',
+      createdAt: NOW,
+      periodStart: '2026-12-20',
+      periodEnd: '2026-12-20',
+      grossRevenue: 100,
+      amount: 25,
+    });
+  });
+
+  it('remainingAmount equals the amount approveUnsettledDays creates, even after a rate change', () => {
+    const lowered = emp({ contract: { mode: 'percentage', commissionRate: 0.1 } });
+    const paid = settlement({ periodStart: '2026-12-20', periodEnd: '2026-12-20', amount: 50, grossRevenue: 100, status: 'paid' });
+    const { days, created } = approve([dayEntry('2026-12-20', 160), dayEntry('2026-12-21', 33.33)], [lowered], [paid]);
+    expect(days.map((d) => d.remainingAmount)).toEqual([6, 3.33]);
+    expect(created.map((s) => s.amount)).toEqual([6, 3.33]);
+    expect(created[0].grossRevenue).toBe(60);
+  });
+
+  it('approve-all produces unique ids and voucher numbers', () => {
+    const entries = [
+      dayEntry('2026-12-20', 100),
+      dayEntry('2026-12-21', 100),
+      dayEntry('2026-12-22', 100),
+      dayEntry('2026-12-22', 100, 'emp-2'),
+      dayEntry('2026-12-22', 100, 'emp-3'),
+    ];
+    const { created } = approve(entries, [emp(), emp({ id: 'emp-2', name: 'بدر' }), emp({ id: 'emp-3', name: 'جابر' })]);
+    expect(new Set(created.map((s) => s.id)).size).toBe(5);
+    expect(new Set(created.map((s) => s.voucherNo)).size).toBe(5);
+  });
+
+  it('approving again after merge creates nothing', () => {
+    const entries = [dayEntry('2026-12-20', 100), dayEntry('2026-12-21', 200)];
+    const { created } = approve(entries, [emp()]);
+    expect(findUnsettledDays(entries, [emp()], created, TODAY)).toEqual([]);
+  });
+
+  it('uses the same id on two devices for the same day', () => {
+    const entries = [dayEntry('2026-12-20', 100)];
+    expect(approve(entries, [emp()]).created[0].id).toBe(approve(entries, [emp()]).created[0].id);
+  });
+
+  it('ignores a stale day that has been settled meanwhile', () => {
+    const entries = [dayEntry('2026-12-20', 100)];
+    const { days, created } = approve(entries, [emp()]);
+    expect(approveUnsettledDays({ days, entries, employees: [emp()], settlements: created, now: NOW })).toEqual([]);
   });
 });
