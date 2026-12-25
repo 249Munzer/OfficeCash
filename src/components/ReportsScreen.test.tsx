@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ReportsScreen } from './ReportsScreen';
+import { ToastProvider } from './Toast/ToastProvider';
 import { getTodayDateString, getDateStringFrom, formatCurrency } from '../lib/formatters';
 import { translations } from '../lib/i18n';
 import { FinancialEntry, Expense, Employee, Service, OfficeSettings } from '../types';
@@ -88,6 +89,7 @@ function renderReports(entries: FinancialEntry[], expenses: Expense[], onPrintRe
       attendance={[]}
       settlements={[]}
       settings={settings}
+      onUpdateAttendance={vi.fn()}
       onPrintReport={onPrintReport}
     />
   );
@@ -158,7 +160,11 @@ describe('ReportsScreen — attendance and salaries', () => {
   const today = getTodayDateString();
   const employee = { id: 'e1', name: 'أحمد', username: 'a', passwordPin: 'x', color: '#000', isActive: true, createdAt: today } as Employee;
   const show = (over: Partial<React.ComponentProps<typeof ReportsScreen>> = {}) =>
-    render(<ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} {...over} />);
+    render(
+      <ToastProvider>
+        <ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} onUpdateAttendance={vi.fn()} {...over} />
+      </ToastProvider>
+    );
 
   it('lists start time, breaks and hours per employee, with the days behind them', () => {
     show({

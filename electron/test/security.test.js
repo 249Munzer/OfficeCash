@@ -173,6 +173,12 @@ test('employee may not close a forgotten day later', () => {
   forbidden(() => mayWriteAtt(db, { ...old, status: 'done', clockOut: '12:00:00' }));
 });
 
+test('employee may not touch a day the admin has corrected', () => {
+  const db = setup();
+  T.upsertRows(db, 'attendance', [att({ date: '2026-12-22', clockIn: '08:00:00', status: 'done', clockOut: '16:00:00' })]);
+  forbidden(() => mayWriteAtt(db, att({ date: '2026-12-22', clockIn: '08:00:00', status: 'done', clockOut: '18:00:00' })));
+});
+
 test('main-process row validation rejects malformed attendance', () => {
   const { validateRow } = require('../permissions');
   const bad = (over) => assert.throws(() => validateRow('attendance', att(over)), (e) => e.code === 'INVALID_ROW');

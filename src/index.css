@@ -385,6 +385,7 @@ html.dark textarea {
   border-color: var(--oc-border-strong) !important;
 }
 
+html.dark input:is([type='date'], [type='time'], [type='month']) { color-scheme: dark; }
 html.dark input::placeholder,
 html.dark textarea::placeholder {
   color: #9f9686 !important;

@@ -6,21 +6,89 @@
 /** تقرير الدوام: صف لكل موظف، ويُفتح على أيامه (الحضور والانصراف والاستراحات). */
 import React, { useState } from 'react';
 import { ChevronDown } from 'lucide-react';
-import { breakMinutes, formatWorkedDuration, isMissingClockOut, workedMinutes } from '../lib/attendance';
+import { breakMinutes, correctClockOut, earliestClockOut, formatWorkedDuration, isMissingClockOut, workedMinutes } from '../lib/attendance';
 import type { AttendanceSummary } from '../lib/attendanceReport';
 import { formatShortDate, formatTimeArabic } from '../lib/formatters';
+import { useToast } from './Toast';
 import { makeT } from '../lib/i18n';
+import type { AttendanceRecord } from '../types';
 
 interface AttendanceReportProps {
   rows: AttendanceSummary[];
   today: string;
   now: Date;
   lang: 'ar' | 'en';
+  onUpdateAttendance: (record: AttendanceRecord) => void;
 }
 
-export const AttendanceReport: React.FC<AttendanceReportProps> = ({ rows, today, now, lang }) => {
+interface ClockOutFormProps {
+  record: AttendanceRecord;
+  today: string;
+  lang: 'ar' | 'en';
+  onSave: (record: AttendanceRecord) => void;
+  onCancel: () => void;
+}
+
+/** تصحيح انصراف يوم سابق، مع عرض ساعات العمل الناتجة قبل الحفظ. */
+const ClockOutForm: React.FC<ClockOutFormProps> = ({ record, today, lang, onSave, onCancel }) => {
   const t = makeT(lang);
+  const [time, setTime] = useState(record.clockOut?.slice(0, 5) ?? '');
+  const [failed, setFailed] = useState(false);
+  const corrected = correctClockOut(record, time, today);
+  const inputId = `clock-out-${record.id}`;
+
+  return (
+    <form
+      noValidate
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (corrected) onSave(corrected);
+        else setFailed(true);
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && onCancel()}
+      className="basis-full py-2 flex flex-wrap items-center gap-2"
+    >
+      <label htmlFor={inputId} className="font-bold text-slate-900">
+        {t('clockOutTime')} <span className="sr-only">{formatShortDate(record.date, lang)}</span>
+      </label>
+      <input
+        id={inputId}
+        type="time"
+        autoFocus
+        value={time}
+        aria-invalid={failed}
+        aria-describedby={failed ? `${inputId}-error` : undefined}
+        onChange={(e) => {
+          setTime(e.target.value);
+          setFailed(false);
+        }}
+        className="px-3 py-2 bg-white border border-slate-300 rounded-xl text-sm text-slate-900 tabular-nums focus:outline-none focus:ring-2 focus:ring-blue-500"
+      />
+      <button type="submit" className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-sm font-bold cursor-pointer">
+        {t('saveClockOut')}
+      </button>
+      <button type="button" onClick={onCancel} className="px-4 py-2 border border-slate-300 bg-white hover:bg-slate-100 text-slate-900 rounded-xl text-sm font-bold cursor-pointer">
+        {t('cancel')}
+      </button>
+      {corrected && (
+        <span className="text-slate-600">
+          {t('workedHoursLabel')}: <span className="font-bold text-slate-900 tabular-nums">{formatWorkedDuration(workedMinutes(corrected), lang)}</span>
+        </span>
+      )}
+      {failed && (
+        <p id={`${inputId}-error`} role="alert" className="basis-full text-rose-700">
+          {t('clockOutTooEarly', { time: formatTimeArabic(earliestClockOut(record), lang) })}
+        </p>
+      )}
+    </form>
+  );
+};
+
+export const AttendanceReport: React.FC<AttendanceReportProps> = ({ rows, today, now, lang, onUpdateAttendance }) => {
+  const t = makeT(lang);
+  const { showSuccess } = useToast();
   const [openId, setOpenId] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   if (rows.every((r) => r.records.length === 0)) {
     return <p className="py-10 text-center text-sm text-slate-500">{t('attendanceEmpty')}</p>;
@@ -28,7 +96,7 @@ export const AttendanceReport: React.FC<AttendanceReportProps> = ({ rows, today,
 
   const cell = 'px-4 py-3 whitespace-nowrap tabular-nums';
   return (
-    <div className="overflow-x-auto">
+    <div className="@container overflow-x-auto">
       <table className="w-full text-sm">
         <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
           <tr>
@@ -63,7 +131,9 @@ export const AttendanceReport: React.FC<AttendanceReportProps> = ({ rows, today,
                 </tr>
                 {open && (
                   <tr>
-                    <td colSpan={6} className="bg-slate-50 px-4 sm:px-10 py-2">
+                    <td colSpan={6} className="p-0">
+                      {/* بعرض الجزء الظاهر: لا يُقص نموذج التصحيح حين يُمرَّر الجدول أفقياً */}
+                      <div className="bg-slate-50 px-4 sm:px-10 py-2 sticky start-0 w-[100cqw]">
                       <ul className="divide-y divide-slate-200">
                         {row.records.map((r) => {
                           const missing = isMissingClockOut(r, today);
@@ -78,13 +148,39 @@ export const AttendanceReport: React.FC<AttendanceReportProps> = ({ rows, today,
                                   {pause > 0 && ` · ${t('breakLabel')} ${formatWorkedDuration(pause, lang)}`}
                                 </span>
                               </span>
-                              <span className="font-bold text-slate-900 tabular-nums">
-                                {missing ? '—' : formatWorkedDuration(workedMinutes(r, now), lang)}
+                              <span className="flex items-baseline gap-3">
+                                {r.date < today && editingId !== r.id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditingId(r.id)}
+                                    className={`py-1 underline underline-offset-4 cursor-pointer hover:text-slate-900 ${missing ? 'font-bold text-amber-700' : 'text-slate-600'}`}
+                                  >
+                                    {missing ? t('recordClockOut') : t('editClockOut')}
+                                    <span className="sr-only"> {formatShortDate(r.date, lang)}</span>
+                                  </button>
+                                )}
+                                <span className="font-bold text-slate-900 tabular-nums">
+                                  {missing ? '—' : formatWorkedDuration(workedMinutes(r, now), lang)}
+                                </span>
                               </span>
+                              {editingId === r.id && (
+                                <ClockOutForm
+                                  record={r}
+                                  today={today}
+                                  lang={lang}
+                                  onCancel={() => setEditingId(null)}
+                                  onSave={(next) => {
+                                    onUpdateAttendance(next);
+                                    setEditingId(null);
+                                    showSuccess(t('clockOutSaved'));
+                                  }}
+                                />
+                              )}
                             </li>
                           );
                         })}
                       </ul>
+                      </div>
                     </td>
                   </tr>
                 )}

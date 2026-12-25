@@ -678,6 +678,7 @@ function AppContent() {
               attendance={attendance}
               settlements={settlements}
               settings={settings}
+              onUpdateAttendance={updateAttendance}
               onPrintReport={(_reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) =>
                 setPrintableData({
                   title: t('financialReportTitle', { title }),

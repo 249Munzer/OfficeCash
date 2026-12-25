@@ -54,6 +54,7 @@ interface ReportsScreenProps {
   attendance: AttendanceRecord[];
   settlements: Settlement[];
   settings: OfficeSettings;
+  onUpdateAttendance: (record: AttendanceRecord) => void;
   onPrintReport?: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) => void;
 }
 
@@ -65,6 +66,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   attendance,
   settlements,
   settings,
+  onUpdateAttendance,
   onPrintReport,
 }) => {
   const today = getTodayDateString();
@@ -605,7 +607,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
               <h3 className="text-sm font-bold text-slate-900">
                 {t('attendanceReportTitle')} — {range.label}
               </h3>
-              <AttendanceReport rows={attendanceRows} today={today} now={now} lang={lang} />
+              <AttendanceReport rows={attendanceRows} today={today} now={now} lang={lang} onUpdateAttendance={onUpdateAttendance} />
             </div>
           )}
 
