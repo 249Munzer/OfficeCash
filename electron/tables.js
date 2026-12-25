@@ -209,8 +209,21 @@ function decodeRow(table, row) {
   const out = { ...row };
   for (const f of s.booleans || []) out[f] = !!row[f];
   for (const f of s.json || []) out[f] = safeParse(row[f], undefined);
-  for (const f of s.jsonArrays || []) out[f] = safeParse(row[f], []);
+  for (const f of s.jsonArrays || []) {
+    const v = safeParse(row[f], []);
+    out[f] = Array.isArray(v) ? v : [];
+  }
+  if (table === 'attendance') out.breaks = readBreaks(out.breaks);
   return out;
+}
+
+/** سجل تالف (من جهاز آخر أو نسخة قديمة) يجب ألا يُسقط الشاشات؛ الصف المخزَّن نفسه لا يتغيّر. */
+function readBreaks(raw) {
+  const list = typeof raw === 'string' ? safeParse(raw, []) : raw;
+  if (!Array.isArray(list)) return [];
+  return list
+    .filter((b) => b && typeof b === 'object' && typeof b.start === 'string')
+    .map((b) => (typeof b.end === 'string' ? { start: b.start, end: b.end } : { start: b.start }));
 }
 
 function sameValues(table, a, b) {
@@ -561,6 +574,7 @@ module.exports = {
   tableForKind,
   encodeRow,
   decodeRow,
+  readBreaks,
   ensureSyncSchema,
   listRows,
   upsertRows,

@@ -135,6 +135,14 @@ async function main() {
     record('E2E-14', 'employee adds own entry', r.ok, r.error);
     r = await api(`upsertRecord('entries', ${entry({ employeeId: 'emp-b', employeeName: 'B' })})`);
     record('E2E-15', 'employee cannot add an entry for another employee', !r.ok && /FORBIDDEN/.test(r.error), r.error);
+    const clock = new Date().toTimeString().slice(0, 8);
+    const attRow = (over) => JSON.stringify({ id: 'att-e2e', employeeId: 'emp-a', date, clockIn: clock, breaks: [], status: 'working', createdAt: new Date().toISOString(), ...over });
+    r = await api(`upsertRecord('attendance', ${attRow({ id: 'att-old', date: '2026-01-05', clockIn: '08:00:00', status: 'done', clockOut: '16:00:00' })})`);
+    record('E2E-40', 'employee cannot add attendance for a past day', !r.ok && /FORBIDDEN/.test(r.error), r.error);
+    r = await api(`upsertRecord('attendance', ${attRow({})})`);
+    record('E2E-41', 'employee clocks in now', r.ok, r.error);
+    r = await api(`upsertRecord('attendance', ${attRow({ clockIn: '00:01:00' })})`);
+    record('E2E-42', 'employee cannot change a recorded clock-in', !r.ok && /FORBIDDEN/.test(r.error), r.error);
     r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: 'set-x', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 100, commissionRate: 0.25, status: 'paid', voucherNo: 'v', createdAt: new Date().toISOString() })})`);
     record('E2E-16', 'employee cannot create a paid settlement', !r.ok && /FORBIDDEN/.test(r.error), r.error);
     r = await api(`upsertRecord('settlements', ${JSON.stringify({ id: 'set-y', employeeId: 'emp-a', employeeName: 'A', type: 'daily_commission', periodStart: date, periodEnd: date, grossRevenue: 400, amount: 5000, commissionRate: 0.25, status: 'pending', voucherNo: 'v', createdAt: new Date().toISOString() })})`);

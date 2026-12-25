@@ -12,6 +12,7 @@ import {
   getCurrentTimeString,
   getPaymentMethodLabel,
   getPaymentMethodBadgeClass,
+  csvCell,
   exportToCSV,
 } from './formatters';
 
@@ -136,5 +137,19 @@ describe('formatters', () => {
     } finally {
       HTMLAnchorElement.prototype.click = originalClick;
     }
+  });
+
+  it('csvCell neutralizes text that a spreadsheet would run as a formula', () => {
+    for (const lead of ['=', '+', '-', '@', '\t', '\r', '\n']) {
+      expect(csvCell(`${lead}1+1`)).toBe(`"'${lead}1+1"`);
+    }
+    expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
+  });
+
+  it('csvCell leaves numbers and ordinary text alone', () => {
+    expect(csvCell(-25.5)).toBe('"-25.5"');
+    expect(csvCell('تجديد إقامة')).toBe('"تجديد إقامة"');
+    expect(csvCell('a=b')).toBe('"a=b"');
+    expect(csvCell(undefined)).toBe('""');
   });
 });

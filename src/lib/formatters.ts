@@ -166,13 +166,21 @@ export function getPaymentMethodBadgeClass(method: PaymentMethod): string {
 /**
  * Downloads a CSV file with UTF-8 BOM so Microsoft Excel correctly handles Arabic text
  */
+/**
+ * خلية CSV آمنة: نص يبدأ برمز صيغة (= + - @) ينفّذه Excel عند فتح الملف، فنسبقه بفاصلة عليا.
+ * الأرقام لا تتغيّر حتى تبقى قابلة للجمع.
+ */
+export function csvCell(cell: string | number | null | undefined): string {
+  const text = String(cell ?? '');
+  const safe = typeof cell === 'string' && /^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
 export function exportToCSV(filename: string, headers: string[], rows: (string | number)[][]) {
   const bom = '\uFEFF';
   const csvContent = [
-    headers.map(h => `"${h.replace(/"/g, '""')}"`).join(','),
-    ...rows.map(row =>
-      row.map(cell => `"${String(cell ?? '').replace(/"/g, '""')}"`).join(',')
-    ),
+    headers.map(csvCell).join(','),
+    ...rows.map(row => row.map(csvCell).join(',')),
   ].join('\n');
 
   const blob = new Blob([bom + csvContent], { type: 'text/csv;charset=utf-8;' });

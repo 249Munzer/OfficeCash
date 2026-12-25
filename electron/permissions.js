@@ -7,6 +7,7 @@
  */
 
 const { ForbiddenError } = require('./auth');
+const { readBreaks } = require('./tables');
 
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
@@ -38,14 +39,55 @@ function eligible(contract) {
 
 const SETTLEMENT_IMMUTABLE = ['employeeId', 'employeeName', 'type', 'periodStart', 'periodEnd', 'grossRevenue', 'amount', 'commissionRate', 'voucherNo', 'createdAt', 'adminConfirmedAt', 'createdBy'];
 
+// الفارق المسموح بين وقت الضغط في الواجهة ووقت وصول الحفظ (يغطي الضغط قبيل منتصف الليل)
+const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
+
+function isNow(date, time, now) {
+  const [y, mo, d] = String(date).split('-').map(Number);
+  const [h, mi, s] = String(time).split(':').map(Number);
+  return Math.abs(new Date(y, mo - 1, d, h, mi, s || 0).getTime() - now.getTime()) <= CLOCK_TOLERANCE_MS;
+}
+
+/**
+ * الحضور يدخل في حساب الأجر اليومي، لذلك يسجّل الموظف اللحظة الحالية فقط:
+ * دخول واحد لليوم، ثم استراحات وانصراف، دون تعديل أي وقت سبق تسجيله.
+ */
+function assertAttendanceStep(db, existing, row, now, deny) {
+  const breaks = readBreaks(row.breaks);
+  const last = breaks[breaks.length - 1];
+  const onBreak = !!last && !last.end;
+  if ((row.status === 'done') !== !!row.clockOut) deny('status');
+  if ((row.status === 'break') !== onBreak) deny('status');
+
+  if (!existing) {
+    if (row.status !== 'working' || breaks.length > 0) deny('status');
+    if (!isNow(row.date, row.clockIn, now)) deny('time');
+    if (db.prepare('SELECT 1 FROM attendance WHERE employeeId = ? AND date = ?').get(row.employeeId, row.date)) deny('duplicate');
+    return;
+  }
+
+  if (existing.status === 'done' || existing.clockOut) deny('finished');
+  if (row.date !== existing.date || row.clockIn !== existing.clockIn) deny('immutable');
+  const saved = readBreaks(existing.breaks);
+  if (breaks.length < saved.length) deny('breaks');
+  breaks.forEach((b, i) => {
+    const before = saved[i];
+    if (before && (b.start !== before.start || (before.end && b.end !== before.end))) deny('breaks');
+    if (!before && !isNow(row.date, b.start, now)) deny('time');
+    if (b.end && !(before && before.end) && !isNow(row.date, b.end, now)) deny('time');
+  });
+  if (row.clockOut && !isNow(row.date, row.clockOut, now)) deny('time');
+}
+
 /**
  * يرمي ForbiddenError إن لم يكن يحق لجلسة الموظف كتابة هذا الصف.
  * @param {import('better-sqlite3').Database} db
  * @param {{ role: string, employeeId?: string }} session
  * @param {string} table
  * @param {object} row
+ * @param {Date} [now]
  */
-function assertEmployeeMayWrite(db, session, table, row) {
+function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
   const self = session && session.employeeId;
   const deny = (why) => {
     throw new ForbiddenError(`${table}:${why}`);
@@ -56,6 +98,7 @@ function assertEmployeeMayWrite(db, session, table, row) {
   if (table === 'financial_entries' || table === 'attendance') {
     if (row.employeeId !== self) deny('not-own');
     if (existing && existing.employeeId !== self) deny('not-own');
+    if (table === 'attendance') assertAttendanceStep(db, existing, row, now, deny);
     return;
   }
 
@@ -99,6 +142,10 @@ function assertEmployeeMayWrite(db, session, table, row) {
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const PAYMENT_METHODS = new Set(['cash', 'card', 'transfer']);
 const MAX_AMOUNT = 1000000;
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+const ATTENDANCE_STATUSES = new Set(['working', 'break', 'done']);
+const isTime = (v) => typeof v === 'string' && TIME_RE.test(v);
+const isMissing = (v) => v === undefined || v === null;
 
 class InvalidRowError extends Error {
   constructor(why) {
@@ -108,17 +155,30 @@ class InvalidRowError extends Error {
 }
 
 /**
- * تحقق أساسي من صفوف المعاملات والمصروفات في العملية الرئيسية (نفس حدود src/lib/validation.ts).
+ * تحقق أساسي من صفوف المعاملات والمصروفات والحضور في العملية الرئيسية (نفس حدود src/lib/validation.ts).
  * الواجهة تتحقق أيضاً، لكنها ليست حدود الثقة.
  */
 function validateRow(table, row) {
-  if (table !== 'financial_entries' && table !== 'expenses') return;
+  if (table !== 'financial_entries' && table !== 'expenses' && table !== 'attendance') return;
   const bad = (why) => {
     throw new InvalidRowError(`${table}:${why}`);
   };
   if (!row || typeof row !== 'object') bad('object');
   if (typeof row.id !== 'string' || !row.id || row.id.length > 100) bad('id');
   if (typeof row.date !== 'string' || !DATE_RE.test(row.date)) bad('date');
+  if (table === 'attendance') {
+    if (typeof row.employeeId !== 'string' || !row.employeeId) bad('employeeId');
+    if (!ATTENDANCE_STATUSES.has(row.status)) bad('status');
+    if (!isTime(row.clockIn)) bad('clockIn');
+    if (!isMissing(row.clockOut) && !isTime(row.clockOut)) bad('clockOut');
+    if (!isMissing(row.breaks)) {
+      if (!Array.isArray(row.breaks)) bad('breaks');
+      for (const b of row.breaks) {
+        if (!b || !isTime(b.start) || (!isMissing(b.end) && !isTime(b.end))) bad('breaks');
+      }
+    }
+    return;
+  }
   const amount = typeof row.amount === 'number' ? row.amount : Number(row.amount);
   if (!Number.isFinite(amount) || amount <= 0 || amount > MAX_AMOUNT) bad('amount');
   if (row.paymentMethod !== undefined && row.paymentMethod !== null && !PAYMENT_METHODS.has(row.paymentMethod)) bad('paymentMethod');
