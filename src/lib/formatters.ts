@@ -168,11 +168,15 @@ export function getPaymentMethodBadgeClass(method: PaymentMethod): string {
  */
 /**
  * خلية CSV آمنة: نص يبدأ برمز صيغة (= + - @) ينفّذه Excel عند فتح الملف، فنسبقه بفاصلة عليا.
+ * وExcel بإعدادات تفصل بـ `;` قد يقسم الخلية من داخلها، فنحمي ما بعد الفواصل والأسطر أيضاً.
  * الأرقام لا تتغيّر حتى تبقى قابلة للجمع.
  */
 export function csvCell(cell: string | number | null | undefined): string {
-  const text = String(cell ?? '');
-  const safe = typeof cell === 'string' && /^[=+\-@\t\r\n]/.test(text) ? `'${text}` : text;
+  let safe = String(cell ?? '');
+  if (typeof cell === 'string') {
+    safe = safe.replace(/([;\t\r\n]\s*)(?=[=+\-@])/g, "$1'");
+    if (/^\s*[=+\-@]|^[\t\r\n]/.test(safe)) safe = `'${safe}`;
+  }
   return `"${safe.replace(/"/g, '""')}"`;
 }
 

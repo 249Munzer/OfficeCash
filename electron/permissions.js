@@ -140,6 +140,13 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
 }
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+/** تاريخ موجود فعلاً في التقويم: `2026-11-55` يطابق الصيغة لكن JavaScript يقرؤه 25 ديسمبر. */
+function isCalendarDate(v) {
+  if (typeof v !== 'string' || !DATE_RE.test(v)) return false;
+  const [y, m, d] = v.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d;
+}
 const PAYMENT_METHODS = new Set(['cash', 'card', 'transfer']);
 const MAX_AMOUNT = 1000000;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
@@ -165,7 +172,7 @@ function validateRow(table, row) {
   };
   if (!row || typeof row !== 'object') bad('object');
   if (typeof row.id !== 'string' || !row.id || row.id.length > 100) bad('id');
-  if (typeof row.date !== 'string' || !DATE_RE.test(row.date)) bad('date');
+  if (!isCalendarDate(row.date)) bad('date');
   if (table === 'attendance') {
     if (typeof row.employeeId !== 'string' || !row.employeeId) bad('employeeId');
     if (!ATTENDANCE_STATUSES.has(row.status)) bad('status');

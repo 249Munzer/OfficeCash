@@ -180,6 +180,12 @@ test('main-process row validation rejects malformed attendance', () => {
   validateRow('attendance', att({ clockIn: '08:00', clockOut: null, breaks: undefined }));
   validateRow('attendance', att({ breaks: [{ start: '12:00', end: '12:30' }], status: 'done', clockOut: '16:00:00' }));
   bad({ date: 'today' });
+  // تواريخ غير موجودة يحوّلها JavaScript إلى يوم آخر فتتجاوز "حضور واحد في اليوم"
+  bad({ date: '2026-11-55' });
+  bad({ date: '2026-10-86' });
+  bad({ date: '2026-02-29' });
+  bad({ date: '2026-13-01' });
+  validateRow('attendance', att({ date: '2028-02-29' }));
   bad({ clockIn: 'x' });
   bad({ clockIn: '25:00' });
   bad({ clockOut: 5 });

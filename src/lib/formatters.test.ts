@@ -146,6 +146,14 @@ describe('formatters', () => {
     expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
   });
 
+  it('csvCell neutralizes formulas after a separator that Excel may split on', () => {
+    expect(csvCell('x;=1+1')).toBe(`"x;'=1+1"`);
+    expect(csvCell('x; @SUM(A1)')).toBe(`"x; '@SUM(A1)"`);
+    expect(csvCell('x\n=1+1')).toBe(`"x\n'=1+1"`);
+    expect(csvCell('x\t-1')).toBe(`"x\t'-1"`);
+    expect(csvCell('طباعة; تصوير')).toBe('"طباعة; تصوير"');
+  });
+
   it('csvCell leaves numbers and ordinary text alone', () => {
     expect(csvCell(-25.5)).toBe('"-25.5"');
     expect(csvCell('تجديد إقامة')).toBe('"تجديد إقامة"');
