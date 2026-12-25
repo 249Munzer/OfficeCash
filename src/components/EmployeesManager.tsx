@@ -203,6 +203,7 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
   const [salaryCycle, setSalaryCycle] = useState<PayCycle>('monthly');
   const [salaryFrom, setSalaryFrom] = useState<string>(getTodayDateString());
   const [startDrop, setStartDrop] = useState<{ employee: Employee; total: number } | null>(null);
+  const startCleared = !!startDrop && !startDrop.employee.contract?.salaryFrom;
   const [editPinInput, setEditPinInput] = useState<string>('');
 
   const today = getTodayDateString();
@@ -858,11 +859,11 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
       <ConfirmModal
         isOpen={!!startDrop}
         title={t('salaryStartDropTitle')}
-        message={t('salaryStartDropMessage', {
+        message={t(startCleared ? 'salaryStartClearMessage' : 'salaryStartDropMessage', {
           total: formatCurrency(startDrop?.total ?? 0, settings.currency, lang),
           name: startDrop?.employee.name ?? '',
         })}
-        confirmText={t('salaryStartDropConfirm')}
+        confirmText={t(startCleared ? 'salaryStartClearConfirm' : 'salaryStartDropConfirm')}
         isDanger={false}
         language={lang}
         onConfirm={() => startDrop && saveEdited(startDrop.employee)}

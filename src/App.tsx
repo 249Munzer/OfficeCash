@@ -566,6 +566,7 @@ function AppContent() {
               entries={entries}
               expenses={expenses}
               employees={employees}
+              settlements={settlements}
               services={services}
               settings={settings}
               isTodayClosed={isTodayClosed}
@@ -792,6 +793,7 @@ function AppContent() {
             expenses={printableData.expenses}
             onClosePrint={() => setPrintableData(null)}
               employees={employees}
+              settlements={settlements}
           />
         )}
       </Suspense>

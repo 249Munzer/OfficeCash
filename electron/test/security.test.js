@@ -59,6 +59,22 @@ test('employee may create a pending settlement within their commission only', ()
   forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', settlement({ employeeId: 'emp-b' })));
 });
 
+test('a second settlement of the day is limited by the revenue not settled yet', () => {
+  const db = setup();
+  const second = (over) => settlement({ id: 'set-emp-a-2026-12-24-1', ...over });
+  T.upsertRows(db, 'financial_entries', [entry(), entry({ id: 'e2', amount: 100 })]);
+  T.upsertRows(db, 'settlements', [settlement()]);
+  assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 100, amount: 25 }));
+  // إيراد مُصرَّح به أقل من الحقيقي يترك الباقي يُصفّى مرة ثانية
+  forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 0, amount: 25 })));
+  forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 500, amount: 25 })));
+
+  // خُفضت النسبة بعد السند الأول: الباقي بالنسبة الجديدة
+  T.upsertRows(db, 'employees', [{ id: 'emp-a', name: 'A', username: 'a', passwordPin: 'x', isActive: true, contract: { mode: 'percentage', commissionRate: 0.1 } }]);
+  assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 100, amount: 10, commissionRate: 0.1 }));
+  forbidden(() => assertEmployeeMayWrite(db, sessionA, 'settlements', second({ grossRevenue: 100, amount: 25 })));
+});
+
 test('employee may only confirm receipt of an existing settlement, nothing else', () => {
   const db = setup();
   T.upsertRows(db, 'financial_entries', [entry()]);

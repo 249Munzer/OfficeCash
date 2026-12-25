@@ -30,6 +30,7 @@ import {
   FinancialEntry,
   Expense,
   Employee,
+  Settlement,
   Service,
   OfficeSettings,
   ViewMode,
@@ -52,6 +53,7 @@ interface DashboardProps {
   entries: FinancialEntry[];
   expenses: Expense[];
   employees: Employee[];
+  settlements: Settlement[];
   services?: Service[];
   settings: OfficeSettings;
   isTodayClosed: boolean;
@@ -65,6 +67,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   entries,
   expenses,
   employees,
+  settlements,
   services = [],
   settings,
   isTodayClosed,
@@ -91,7 +94,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const totalNonCash = totalRevenue - totalCash;
 
   const totalExpenseAmount = todayExpenses.reduce((sum, ex) => sum + ex.amount, 0);
-  const employeeCommission = commissionTotalForEntries(todayEntries, employees);
+  const employeeCommission = commissionTotalForEntries(todayEntries, employees, settlements);
   const netIncome = totalRevenue - totalExpenseAmount - employeeCommission;
   const pct = (part: number) => (totalRevenue > 0 ? Math.round((part / totalRevenue) * 100) : 0);
 

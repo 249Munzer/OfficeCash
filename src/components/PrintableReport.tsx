@@ -22,6 +22,7 @@ import {
   FinancialEntry,
   Expense,
   Employee,
+  Settlement,
   OfficeSettings,
 } from '../types';
 import {
@@ -39,6 +40,7 @@ interface PrintableReportProps {
   entries: FinancialEntry[];
   expenses?: Expense[];
   employees: Employee[];
+  settlements: Settlement[];
   reportDate?: string;
   onClosePrint: () => void;
 }
@@ -49,6 +51,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
   entries,
   expenses = [],
   employees = [],
+  settlements,
   reportDate = getTodayDateString(),
   onClosePrint,
 }) => {
@@ -64,7 +67,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
     .reduce((sum, e) => sum + e.amount, 0);
 
   const totalExpenseAmount = expenses.reduce((sum, ex) => sum + ex.amount, 0);
-  const employeeCommission = commissionTotalForEntries(entries, employees);
+  const employeeCommission = commissionTotalForEntries(entries, employees, settlements);
   const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission);
 
   const t = makeT(settings.language);

@@ -129,10 +129,12 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
       .prepare('SELECT COALESCE(SUM(amount), 0) AS s FROM financial_entries WHERE employeeId = ? AND date = ?')
       .get(self, row.periodEnd).s;
     const already = db
-      .prepare("SELECT COALESCE(SUM(amount), 0) AS s FROM settlements WHERE employeeId = ? AND type = 'daily_commission' AND periodEnd = ? AND id != ?")
+      .prepare("SELECT COALESCE(SUM(grossRevenue), 0) AS s FROM settlements WHERE employeeId = ? AND type = 'daily_commission' AND periodEnd = ? AND id != ?")
       .get(self, row.periodEnd, row.id).s;
-    const allowed = round2(gross * commissionRate(contract)) - already;
-    if (!(Number(row.amount) > 0) || Number(row.amount) > allowed + 0.01) deny('amount');
+    // الإيراد المُصفّى لا يتجاوز ما لم يدخل في سند، والمبلغ لا يتجاوز نسبته (كما في buildRemainingDailySettlement)
+    const claimed = Number(row.grossRevenue);
+    if (!(claimed > 0) || claimed > round2(gross - already) + 0.01) deny('grossRevenue');
+    if (!(Number(row.amount) > 0) || Number(row.amount) > round2(claimed * commissionRate(contract)) + 0.01) deny('amount');
     return;
   }
 
