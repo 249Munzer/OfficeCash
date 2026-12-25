@@ -248,6 +248,67 @@ export function buildDayCloseSettlements(args: BuildDayCloseSettlementsArgs): Se
   return result;
 }
 
+export interface UnsettledDay {
+  employeeId: string;
+  employeeName: string;
+  date: string;
+  entriesCount: number;
+  /** إيراد اليوم كاملاً */
+  gross: number;
+  /** المستحق عن الإيراد الذي لم يدخل في أي تصفية */
+  remainingAmount: number;
+}
+
+/**
+ * أيام سابقة انتهت دون تصفية (لا إنهاء دوام ولا إقفال يوم)، كلياً أو جزئياً.
+ * المقارنة بالإيراد المُصفّى لا بالمبلغ: رفع نسبة الموظف لاحقاً لا يعيد فتح أيام صُفّيت بالنسبة القديمة.
+ * تشمل الموظف الموقوف لأن مستحقه عن عمل سابق يبقى قائماً.
+ */
+export function findUnsettledDays(
+  entries: FinancialEntry[],
+  employees: Employee[],
+  settlements: Settlement[],
+  today: string
+): UnsettledDay[] {
+  const eligible = new Map(employees.filter(isEligibleForDailyCommission).map((e) => [e.id, e]));
+
+  const settledGross = new Map<string, number>();
+  for (const s of settlements) {
+    if (s.type !== 'daily_commission') continue;
+    const key = `${s.employeeId}|${s.periodEnd}`;
+    settledGross.set(key, (settledGross.get(key) ?? 0) + (s.grossRevenue || 0));
+  }
+
+  const days = new Map<string, UnsettledDay>();
+  for (const e of entries) {
+    if (e.date >= today) continue;
+    const employee = eligible.get(e.employeeId);
+    if (!employee) continue;
+    const key = `${e.employeeId}|${e.date}`;
+    const day = days.get(key) ?? {
+      employeeId: employee.id,
+      employeeName: employee.name,
+      date: e.date,
+      entriesCount: 0,
+      gross: 0,
+      remainingAmount: 0,
+    };
+    day.entriesCount += 1;
+    day.gross += e.amount;
+    days.set(key, day);
+  }
+
+  const result: UnsettledDay[] = [];
+  for (const [key, day] of days) {
+    const gross = round2(day.gross);
+    const remainingGross = round2(gross - (settledGross.get(key) ?? 0));
+    const rate = commissionRateForEmployee(eligible.get(day.employeeId)!);
+    const remainingAmount = round2(remainingGross * rate);
+    if (remainingAmount > 0) result.push({ ...day, gross, remainingAmount });
+  }
+  return result.sort((a, b) => a.date.localeCompare(b.date) || a.employeeName.localeCompare(b.employeeName, 'ar'));
+}
+
 export interface EmployeeWallet {
   earnedTotal: number;
   pendingTotal: number;

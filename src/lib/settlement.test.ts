@@ -13,6 +13,7 @@ import {
   commissionTotalForEntries,
   round2,
   computeNetIncome,
+  findUnsettledDays,
 } from './settlement';
 import { Employee, FinancialEntry, Settlement } from '../types';
 
@@ -338,5 +339,79 @@ describe('منع الصرف المزدوج (تدقيق 2026-12)', () => {
         createdAt: 'x',
       })
     ).toBeNull();
+  });
+});
+
+const TODAY = '2026-12-25';
+let entrySeq = 0;
+const dayEntry = (date: string, amount: number, employeeId = 'emp-1'): FinancialEntry => ({
+  ...entry(amount),
+  id: `de-${++entrySeq}`,
+  date,
+  employeeId,
+});
+
+describe('findUnsettledDays', () => {
+  it('returns nothing when no past entries', () => {
+    expect(findUnsettledDays([dayEntry(TODAY, 100)], [emp()], [], TODAY)).toEqual([]);
+  });
+
+  it('detects a past day with no settlement', () => {
+    const entries = [dayEntry('2026-12-20', 100), dayEntry('2026-12-20', 60)];
+    expect(findUnsettledDays(entries, [emp()], [], TODAY)).toEqual([
+      { employeeId: 'emp-1', employeeName: 'أحمد', date: '2026-12-20', entriesCount: 2, gross: 160, remainingAmount: 40 },
+    ]);
+  });
+
+  it('partially settled day returns only the remainder', () => {
+    const entries = [dayEntry('2026-12-20', 100), dayEntry('2026-12-20', 60)];
+    const paid = settlement({ periodStart: '2026-12-20', periodEnd: '2026-12-20', amount: 25, grossRevenue: 100, status: 'paid' });
+    expect(findUnsettledDays(entries, [emp()], [paid], TODAY)[0].remainingAmount).toBe(15);
+  });
+
+  it('fully settled day (any status) is excluded', () => {
+    const entries = [dayEntry('2026-12-20', 160)];
+    const confirmed = settlement({ periodStart: '2026-12-20', periodEnd: '2026-12-20', amount: 40, grossRevenue: 160, status: 'confirmed' });
+    expect(findUnsettledDays(entries, [emp()], [confirmed], TODAY)).toEqual([]);
+  });
+
+  it('includes inactive employees', () => {
+    expect(findUnsettledDays([dayEntry('2026-12-20', 100)], [emp({ isActive: false })], [], TODAY)).toHaveLength(1);
+  });
+
+  it('excludes salary-only employees', () => {
+    const salaried = emp({ contract: { mode: 'salary', salaryAmount: 3000 } });
+    expect(findUnsettledDays([dayEntry('2026-12-20', 100)], [salaried], [], TODAY)).toEqual([]);
+  });
+
+  it('ignores entries of unknown employees', () => {
+    expect(findUnsettledDays([dayEntry('2026-12-20', 100, 'ghost')], [emp()], [], TODAY)).toEqual([]);
+  });
+
+  it('sorts by date then employee name', () => {
+    const b = emp({ id: 'emp-2', name: 'بدر' });
+    const entries = [dayEntry('2026-12-21', 100), dayEntry('2026-12-20', 100, 'emp-2'), dayEntry('2026-12-20', 100)];
+    expect(findUnsettledDays(entries, [b, emp()], [], TODAY).map((d) => `${d.date}/${d.employeeId}`)).toEqual([
+      '2026-12-20/emp-1',
+      '2026-12-20/emp-2',
+      '2026-12-21/emp-1',
+    ]);
+  });
+
+  it('a later rate raise does not reopen a settled day', () => {
+    const raised = emp({ contract: { mode: 'percentage', commissionRate: 0.5 } });
+    const paid = settlement({ periodStart: '2026-12-20', periodEnd: '2026-12-20', amount: 40, grossRevenue: 160, status: 'paid' });
+    expect(findUnsettledDays([dayEntry('2026-12-20', 160)], [raised], [paid], TODAY)).toEqual([]);
+  });
+
+  it('handles 5000 entries under 50ms', () => {
+    const employees = Array.from({ length: 10 }, (_, i) => emp({ id: `emp-${i}`, name: `م${i}` }));
+    const entries = Array.from({ length: 5000 }, (_, i) =>
+      dayEntry(`2026-${i % 2 ? '10' : '11'}-${String((Math.floor(i / 20) % 30) + 1).padStart(2, '0')}`, 10, `emp-${i % 10}`)
+    );
+    const start = performance.now();
+    const result = findUnsettledDays(entries, employees, [], TODAY);
+    expect(performance.now() - start).toBeLessThan(50);
+    expect(result.length).toBeGreaterThan(0);
   });
 });
