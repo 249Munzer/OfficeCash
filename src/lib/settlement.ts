@@ -25,8 +25,9 @@ export function round2(n: number): number {
  * @param commission - إجمالي مستحقات الموظفين
  * @returns الصافي بعد جميع الخصومات (مُدوّر إلى رقمين عشريين)
  */
-export function computeNetIncome(revenue: number, expenses: number, commission: number): number {
-  return round2(revenue - expenses - commission);
+export function computeNetIncome(revenue: number, expenses: number, commission: number, decimals = 2): number {
+  const scale = 10 ** decimals;
+  return Math.round((revenue - expenses - commission + Number.EPSILON) * scale) / scale;
 }
 
 /**

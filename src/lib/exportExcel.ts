@@ -1,6 +1,6 @@
 /** تنزيل جدول من الشاشة كملف Excel باسم المكتب وعملته وفترة التقرير. */
 import type { OfficeSettings } from '../types';
-import { formatPeriod, getTodayDateString } from './formatters';
+import { currencyDecimals, formatPeriod, getTodayDateString } from './formatters';
 import { getTranslation } from './i18n';
 import { buildXlsx, type CellValue, type XlsxColumn } from './xlsx';
 
@@ -40,6 +40,7 @@ export function exportToExcel(settings: OfficeSettings, report: ExcelExport): vo
     sheetName: name,
     totalLabel: getTranslation(lang, 'totalLabel'),
     rtl: lang === 'ar',
+    moneyDecimals: currencyDecimals(settings.currency),
     columns: columns.map((column, i) => ({ ...column, header: headers[i].replace('{currency}', () => settings.currency) })),
     rows,
   });

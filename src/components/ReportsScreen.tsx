@@ -31,6 +31,7 @@ import {
   OfficeSettings,
 } from '../types';
 import {
+  currencyDecimals,
   formatCurrency,
   getTodayDateString,
   getDateStringFrom,
@@ -155,7 +156,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
   const totalExpenses = filteredExpenses.reduce((sum, ex) => sum + ex.amount, 0);
   const employeeCommission = commissionTotalForEntries(filteredEntries, employees, settlements);
-  const netIncome = computeNetIncome(totalRevenue, totalExpenses, employeeCommission);
+  const netIncome = computeNetIncome(totalRevenue, totalExpenses, employeeCommission, currencyDecimals(settings.currency));
 
   // Employee breakdown
   const employeeReport = groupEntries(filteredEntries, employees, 'employeeId').map(({ id, record, entries: empEntries }) => {

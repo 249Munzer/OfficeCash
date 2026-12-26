@@ -23,15 +23,23 @@ export function uiLocale(lang: Language = 'ar'): string {
   return lang === 'en' ? 'en-US' : 'ar-SA-u-nu-latn-ca-gregory';
 }
 
-export function formatNumber(value: number, lang: Language = 'ar', maxFractionDigits = 2): string {
+export function formatNumber(value: number, lang: Language = 'ar', maxFractionDigits = 2, minFractionDigits = 0): string {
   return new Intl.NumberFormat(uiLocale(lang), {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: minFractionDigits,
     maximumFractionDigits: maxFractionDigits,
   }).format(value || 0);
 }
 
+const THREE_DECIMAL_CURRENCIES = new Set(['د.ك', 'KWD', 'د.ب', 'BHD', 'ر.ع', 'OMR']);
+
+/** الخانات العشرية للعملة: ثلاث للدينار الكويتي والبحريني والريال العُماني، واثنتان لغيرها */
+export function currencyDecimals(currency: string = DEFAULT_CURRENCY): 2 | 3 {
+  return THREE_DECIMAL_CURRENCIES.has(currency.replace(/\s/g, '').replace(/\.$/, '').toUpperCase()) ? 3 : 2;
+}
+
 export function formatCurrency(amount: number, currency: string = DEFAULT_CURRENCY, lang: Language = 'ar'): string {
-  return `${formatNumber(amount, lang)} ${currency}`;
+  const decimals = currencyDecimals(currency);
+  return `${formatNumber(amount, lang, decimals, decimals === 3 ? 3 : 0)} ${currency}`;
 }
 
 /**

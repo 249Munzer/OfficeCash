@@ -52,6 +52,14 @@ describe('buildXlsx', () => {
     expect(x.cell('F5')).toEqual({ value: 0.25, formula: null, format: '0%' });
   });
 
+  it('shows three decimals for a currency that has them', () => {
+    const x = build({ moneyDecimals: 3, rows: [1.234, 2.345, 0.005, 10.125].map((n) => ['2026-12-01', '09:30', 'x', n, 1, 1]) });
+    expect(x.cell('D5')).toEqual({ value: 1.234, formula: null, format: '#,##0.000' });
+    expect(x.cell('D10')).toEqual({ value: expect.closeTo(13.709, 9), formula: 'SUM(D5:D8)', format: '#,##0.000' });
+    const wide = (moneyDecimals: 2 | 3) => build({ moneyDecimals, rows: [['2026-12-01', '09:30', 'x', 123456789012.5, 1, 1]] }).widths[3];
+    expect(wide(3)).toBeGreaterThan(wide(2));
+  });
+
   it('sums only the total columns, with the result stored beside the formula', () => {
     const x = build();
     expect(x.cell('D8')).toEqual({ value: 1334.5, formula: 'SUM(D5:D6)', format: '#,##0.00' });

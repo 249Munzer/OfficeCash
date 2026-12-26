@@ -30,6 +30,7 @@ import {
   OfficeSettings,
 } from '../types';
 import {
+  currencyDecimals,
   formatCurrency,
   formatDateArabic,
   getTodayDateString,
@@ -76,7 +77,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
 
   const totalExpenseAmount = expenses.reduce((sum, ex) => sum + ex.amount, 0);
   const employeeCommission = commissionTotalForEntries(entries, employees, settlements);
-  const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission);
+  const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission, currencyDecimals(settings.currency));
 
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';

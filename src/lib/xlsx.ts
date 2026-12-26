@@ -26,6 +26,8 @@ export interface XlsxReport {
   sheetName: string;
   totalLabel: string;
   rtl: boolean;
+  /** الخانات العشرية للمبالغ، وهي 2 عند غيابها */
+  moneyDecimals?: number;
   columns: XlsxColumn[];
   /** التاريخ `YYYY-MM-DD` والوقت `HH:MM[:SS]` نصاً، ويُحوَّلان إلى قيم Excel */
   rows: CellValue[][];
@@ -87,12 +89,12 @@ function cellValue(value: CellValue, type: ColumnType): string | number | null {
 }
 
 /** طول ما يظهر في الخلية، لحساب عرض العمود */
-function displayLength(value: string | number, type: ColumnType): number {
+function displayLength(value: string | number, type: ColumnType, moneyDecimals: number): number {
   if (typeof value === 'string') return Math.max(...value.split('\n').map((line) => line.length));
   if (type === 'date') return 10;
   if (type === 'time') return 5;
   if (type === 'percent') return 5;
-  const digits = type === 'money' ? 2 : 0;
+  const digits = type === 'money' ? moneyDecimals : 0;
   return value.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits }).length;
 }
 
@@ -101,14 +103,14 @@ function displayLength(value: string | number, type: ColumnType): number {
 /** ألوان الهوية من DESIGN.md */
 const COLOR = { ink: 'FF1F1C18', muted: 'FF5E574C', charcoal: 'FF26241F', gold: 'FFC0A080', panel: 'FFF8F5EF', line: 'FFE4DDD0' };
 const FONT = 'Segoe UI';
-const NUMBER_FORMAT: Record<ColumnType, number> = { text: 0, date: 164, time: 165, money: 4, count: 3, percent: 9 };
+const NUMBER_FORMAT: Record<ColumnType, number> = { text: 0, date: 164, time: 165, money: 166, count: 3, percent: 9 };
 const TYPES = Object.keys(NUMBER_FORMAT) as ColumnType[];
 const STYLE = { title: 1, subtitle: 2, quotedText: 3 };
 const FIRST_COLUMN_STYLE = 4;
 const cellStyle = (type: ColumnType, part: 'header' | 'body' | 'total') =>
   FIRST_COLUMN_STYLE + TYPES.indexOf(type) * 3 + ['header', 'body', 'total'].indexOf(part);
 
-function stylesXml(rtl: boolean): string {
+function stylesXml(rtl: boolean, moneyDecimals: number): string {
   const start = rtl ? 'right' : 'left';
   const xf = (format: number, font: number, fill: number, border: number, horizontal: string, { wrap = false, indent = horizontal !== 'center', quote = false } = {}) =>
     `<xf numFmtId="${format}" fontId="${font}" fillId="${fill}" borderId="${border}" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"${quote ? ' quotePrefix="1"' : ''}>` +
@@ -147,7 +149,7 @@ function stylesXml(rtl: boolean): string {
   const list = (tag: string, items: string[]) => `<${tag} count="${items.length}">${items.join('')}</${tag}>`;
   return (
     `${DECLARATION}<styleSheet xmlns="${SHEET_NS}">` +
-    '<numFmts count="2"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm"/></numFmts>' +
+    `<numFmts count="3"><numFmt numFmtId="164" formatCode="yyyy-mm-dd"/><numFmt numFmtId="165" formatCode="hh:mm"/><numFmt numFmtId="166" formatCode="#,##0.${'0'.repeat(moneyDecimals)}"/></numFmts>` +
     list('fonts', fonts) +
     list('fills', fills) +
     list('borders', borders) +
@@ -169,7 +171,7 @@ function cellXml(ref: string, value: string | number | null, style: number): str
   return `<c r="${ref}" s="${style}" t="inlineStr"><is><t xml:space="preserve">${xmlText(value)}</t></is></c>`;
 }
 
-function sheetXml({ title, subtitle, totalLabel, rtl, columns, rows }: XlsxReport): string {
+function sheetXml({ title, subtitle, totalLabel, rtl, moneyDecimals = 2, columns, rows }: XlsxReport): string {
   const firstRow = HEADER_ROW + 1;
   const lastRow = HEADER_ROW + rows.length;
   // صف فاصل قبل الإجمالي: بدونه يوسّع Excel الفلتر ليشمله، فيتحرك مع الترتيب
@@ -185,7 +187,7 @@ function sheetXml({ title, subtitle, totalLabel, rtl, columns, rows }: XlsxRepor
       // ما يُفحص هو ما يُكتب: محرف محذوف أول النص لا يخفي علامة المعادلة
       const value = cellValue(typeof raw === 'string' ? stripControls(raw) : raw, column.type);
       if (typeof value === 'number') sums[c] += value;
-      if (value !== null) widths[c] = Math.max(widths[c], displayLength(value, column.type) * 1.1 + 3);
+      if (value !== null) widths[c] = Math.max(widths[c], displayLength(value, column.type, moneyDecimals) * 1.1 + 3);
       const looksLikeFormula = typeof value === 'string' && /^[\s"']*[=+\-@]/.test(value);
       return cellXml(`${columnName(c)}${firstRow + r}`, value, looksLikeFormula ? STYLE.quotedText : cellStyle(column.type, 'body'));
     });
@@ -196,7 +198,7 @@ function sheetXml({ title, subtitle, totalLabel, rtl, columns, rows }: XlsxRepor
     const ref = `${columnName(c)}${totalRow}`;
     const style = cellStyle(column.type, 'total');
     if (!column.total) return cellXml(ref, c === 0 ? totalLabel : null, style);
-    widths[c] = Math.max(widths[c], displayLength(sums[c], column.type) * 1.2 + 3);
+    widths[c] = Math.max(widths[c], displayLength(sums[c], column.type, moneyDecimals) * 1.2 + 3);
     if (rows.length === 0) return cellXml(ref, 0, style);
     const range = `${columnName(c)}${firstRow}:${columnName(c)}${lastRow}`;
     return `<c r="${ref}" s="${style}"><f>SUM(${range})</f><v>${sums[c]}</v></c>`;
@@ -302,6 +304,6 @@ export function buildXlsx(report: XlsxReport): Uint8Array {
       `${DECLARATION}<Relationships xmlns="${PACKAGE_NS}/relationships"><Relationship Id="rId1" Type="${REL_NS}/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="${REL_NS}/styles" Target="styles.xml"/></Relationships>`,
     ],
     ['xl/worksheets/sheet1.xml', sheetXml(report)],
-    ['xl/styles.xml', stylesXml(report.rtl)],
+    ['xl/styles.xml', stylesXml(report.rtl, report.moneyDecimals ?? 2)],
   ]);
 }

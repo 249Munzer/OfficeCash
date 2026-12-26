@@ -32,6 +32,7 @@ import {
   Settlement,
 } from '../types';
 import {
+  currencyDecimals,
   formatCurrency,
   formatDateArabic,
   getTodayDateString,
@@ -89,7 +90,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
 
   const totalExpenseAmount = todayExpenses.reduce((sum, ex) => sum + ex.amount, 0);
   const employeeCommission = commissionTotalForEntries(todayEntries, employees, settlements);
-  const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission);
+  const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission, currencyDecimals(settings.currency));
 
   // Physical Cash Counter Input
   // الرصيد الافتتاحي (الفكّة) + المصروفات النقدية تدخل في حساب النقد المتوقع في الدرج

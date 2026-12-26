@@ -370,6 +370,8 @@ describe('computeNetIncome', () => {
 
   it('rounds to 2 decimal places', () => {
     expect(computeNetIncome(100.555, 10.001, 5.002)).toBe(85.55);
+    // عملة بثلاث خانات: الصافي يطابق الإجمالي المعروض
+    expect(computeNetIncome(1.234 + 2.345 + 0.005 + 10.125, 0, 0, 3)).toBe(13.709);
   });
 });
 
