@@ -56,6 +56,40 @@ describe('cashDrawer', () => {
   });
 });
 
+describe('three-decimal currencies (dinar)', () => {
+  const at = (e: FinancialEntry, time: string) => ({ ...e, time });
+  const three = [at(entry(4.645, 'cash'), '19:38'), at(entry(7.108, 'cash'), '11:43'), at(entry(5.922, 'cash'), '18:47')];
+  const check = (args: Omit<Parameters<typeof reconcileDrawer>[0], 'decimals'>) => reconcileDrawer({ ...args, decimals: 3 }).difference;
+
+  it('keeps the fils: matched, deficit and surplus', () => {
+    expect(check({ openingCash: 0, entries: three, expenses: [], physicalCash: 17.675 })).toBe(0);
+    expect(check({ openingCash: 0, entries: three, expenses: [], physicalCash: 16.675 })).toBe(-1);
+    expect(check({ openingCash: 6.196, entries: [entry(1.065, 'cash')], expenses: [expense(0.514)], physicalCash: 6.763 })).toBe(0.016);
+    expect(check({ openingCash: 1.005, entries: [entry(1.005, 'cash'), entry(2, 'cash')], expenses: [], physicalCash: 4.01 })).toBe(0);
+  });
+
+  it('gives the same result in any order', () => {
+    const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((o) => o.map((i) => three[i]));
+    for (const entries of orders) expect(reconcileDrawer({ openingCash: 0, entries, expenses: [], physicalCash: 17.675, decimals: 3 })).toMatchObject({ expectedCash: 17.675, difference: 0 });
+  });
+
+  const day = (over: Partial<DayClosing>) =>
+    ({ totalRevenue: 17.675, totalCash: 17.675, totalExpenses: 0, openingCash: 0, cashExpenses: 0, expectedCash: 17.675, physicalCashDrawer: 17.675, cashDifference: 0, ...over }) as DayClosing;
+
+  it('reads a closing back with the same precision', () => {
+    expect(closingState(day({}), three, [], 3)).toBe('matched');
+    expect(closingState(day({ physicalCashDrawer: 16.675, cashDifference: -1 }), three, [], 3)).toBe('difference');
+  });
+
+  it('gives no verdict on an old closing that was rounded to two decimals', () => {
+    const old = (physicalCash: number) => {
+      const d = reconcileDrawer({ openingCash: 0, entries: three, expenses: [], physicalCash });
+      return day({ expectedCash: d.expectedCash, physicalCashDrawer: physicalCash, cashDifference: d.difference });
+    };
+    for (const counted of [17.675, 17.68, 17.67, 16.675]) expect(closingState(old(counted), three, [], 3)).toBe('open');
+  });
+});
+
 describe('closingState', () => {
   const entries = [entry(100, 'cash'), entry(30, 'card')];
   const spent = [expense(10, 'cash')];

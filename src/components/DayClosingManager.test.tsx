@@ -16,6 +16,29 @@ const entry = (id: string, employeeId: string, amount: number): FinancialEntry =
   id, date: today, time: '10:00:00', employeeId, employeeName: employeeId, serviceId: 's', serviceName: 'x', amount, paymentMethod: 'cash', createdAt: today,
 });
 
+const show = (currency: string, amounts: number[], over: Partial<React.ComponentProps<typeof DayClosingManager>> = {}) => {
+  const onSaveDayClosing = vi.fn();
+  render(
+    <ToastProvider>
+      <DayClosingManager
+        entries={amounts.map((a, i) => entry(`e${i}`, 'x', a))} expenses={[]} dayClosings={[]} employees={[]} settlements={[]}
+        settings={{ ...settings, currency }} onSaveDayClosing={onSaveDayClosing} onAddSettlement={vi.fn()} {...over}
+      />
+    </ToastProvider>
+  );
+  return { onSaveDayClosing, count: screen.getByLabelText(ar.physicalCashLabel) as HTMLInputElement };
+};
+
+it('reconciles a dinar drawer to the fils and words it in the office currency', () => {
+  const { count } = show('د.ك', [4.645, 7.108, 5.922]);
+  expect(count.value).toBe('17.675');
+  expect(screen.getByText('مطابقة متساوية بالضبط (0.000 د.ك)')).toBeInTheDocument();
+  fireEvent.change(count, { target: { value: '16.675' } });
+  expect(screen.getByText('عجز نقد قدره: 1.000 د.ك')).toBeInTheDocument();
+  fireEvent.change(count, { target: { value: '17.691' } });
+  expect(screen.getByText('فائض نقد قدره: +0.016 د.ك')).toBeInTheDocument();
+});
+
 it('saves a commission equal to the vouchers of that day', () => {
   const voucher: Settlement = {
     id: `set-raised-${today}`, employeeId: 'raised', employeeName: 'raised', type: 'daily_commission', periodStart: today, periodEnd: today,

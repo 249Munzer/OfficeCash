@@ -90,12 +90,19 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
 
   const totalExpenseAmount = todayExpenses.reduce((sum, ex) => sum + ex.amount, 0);
   const employeeCommission = commissionTotalForEntries(todayEntries, employees, settlements);
-  const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission, currencyDecimals(settings.currency));
+  const decimals = currencyDecimals(settings.currency);
+  const netIncome = computeNetIncome(totalRevenue, totalExpenseAmount, employeeCommission, decimals);
 
   // Physical Cash Counter Input
   // الرصيد الافتتاحي (الفكّة) + المصروفات النقدية تدخل في حساب النقد المتوقع في الدرج
   const [openingCash, setOpeningCash] = useState<string>('0');
-  const [physicalCash, setPhysicalCash] = useState<string>(String(totalCash - cashExpensesOf(todayExpenses)));
+  const [physicalCash, setPhysicalCash] = useState<string>(
+    String(
+      decimals === 3
+        ? reconcileDrawer({ openingCash: 0, entries: todayEntries, expenses: todayExpenses, physicalCash: 0, decimals }).expectedCash
+        : totalCash - cashExpensesOf(todayExpenses)
+    )
+  );
   const [closedBy, setClosedBy] = useState<string>('');
   const [notes, setNotes] = useState<string>('');
   const [showCloseConfirmModal, setShowCloseConfirmModal] = useState<boolean>(false);
@@ -107,6 +114,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
     entries: todayEntries,
     expenses: todayExpenses,
     physicalCash: numPhysicalCash,
+    decimals,
   });
   const cashDifference = drawer.difference;
 
@@ -282,11 +290,12 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+              <label htmlFor="physical-cash" className="block text-xs font-bold text-slate-700 mb-1">
                 {t('physicalCashLabel')}
               </label>
               <div className="relative">
                 <input
+                  id="physical-cash"
                   type="number"
                   step="any"
                   value={physicalCash}
@@ -315,17 +324,17 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
                 {cashDifference === 0 ? (
                   <>
                     <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    <span>{t('matchedExact', { currency: settings.currency })}</span>
+                    <span>{t('matchedExact', { amount: formatCurrency(0, settings.currency, lang) })}</span>
                   </>
                 ) : cashDifference > 0 ? (
                   <>
                     <AlertTriangle className="w-4 h-4 text-blue-600" />
-                    <span>{t('cashSurplus', { amount: cashDifference, currency: settings.currency })}</span>
+                    <span>{t('cashSurplus', { amount: formatCurrency(cashDifference, settings.currency, lang) })}</span>
                   </>
                 ) : (
                   <>
                     <AlertTriangle className="w-4 h-4 text-rose-600" />
-                    <span>{t('cashDeficit', { amount: cashDifference, currency: settings.currency })}</span>
+                    <span>{t('cashDeficit', { amount: formatCurrency(-cashDifference, settings.currency, lang) })}</span>
                   </>
                 )}
               </div>

@@ -93,7 +93,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
   // الفترة أكثر من يوم: يظهر تاريخ كل حركة
   const multiDay = !!period && period.start !== period.end;
   const closing = isPartial || multiDay ? undefined : dayClosings.find((c) => c.date === period?.start);
-  const drawerState = closingState(closing, entries, expenses);
+  const drawerState = closingState(closing, entries, expenses, currencyDecimals(settings.currency));
   const drawerDifference = closing?.cashDifference ?? 0;
   const totalRevenue = entries.reduce((sum, e) => sum + e.amount, 0);
   const totalCash = entries
