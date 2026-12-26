@@ -13,6 +13,8 @@ const PRODUCTION_CSP = [
   "img-src 'self' data: blob:",
   "connect-src 'self'",
   "object-src 'none'",
+  // معاينة التقرير: ملف PDF يصل من العملية الرئيسية ويُعرض من الذاكرة. لا إطارات من أي مصدر آخر.
+  "frame-src blob:",
   "base-uri 'self'",
   "form-action 'none'",
 ].join('; ');

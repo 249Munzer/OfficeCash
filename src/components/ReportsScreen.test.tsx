@@ -162,7 +162,7 @@ describe('ReportsScreen — attendance and salaries', () => {
   const show = (over: Partial<React.ComponentProps<typeof ReportsScreen>> = {}) =>
     render(
       <ToastProvider>
-        <ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} onUpdateAttendance={vi.fn()} {...over} />
+        <ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} onUpdateAttendance={vi.fn()} onPrintReport={vi.fn()} {...over} />
       </ToastProvider>
     );
 

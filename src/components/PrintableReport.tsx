@@ -7,7 +7,8 @@
  * مكون معاينة تقرير قابل للطباعة — يعرض رأس المكتب، ملخص المبالغ (نقد/شبكة/صافي)،
  * جدول تفصيلي للحركات (وقت، خدمة، بيان، مبلغ، طريقة دفع)،
  * جدول المصروفات، توقيع محاسب، اعتماد مدير.
- * زر "طباعة التقرير" يفتح نافذة طباعة المتصفح، زر "إغلاق" يغلق المودال.
+ * في تطبيق سطح المكتب تعرض المعاينة ملف PDF الذي يولّده محرك الطباعة نفسه، فالصفحات الظاهرة
+ * هي ما سيُطبع ويُحفظ. في المتصفح تظهر الورقة مباشرة. بيانات التقرير تُثبَّت عند فتحه.
  * @component
  * @param {Object} props
  * @param {OfficeSettings} props.settings - بيانات المكتب للعرض
@@ -17,7 +18,9 @@
  * @param {string} [props.reportDate] - تاريخ التقرير (افتراضي: اليوم)
  * @param {Function} props.onClosePrint - إغلاق المعاينة
  */
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { Download, Printer, RotateCcw, X } from 'lucide-react';
 import {
   FinancialEntry,
   Expense,
@@ -45,16 +48,17 @@ interface PrintableReportProps {
   onClosePrint: () => void;
 }
 
-export const PrintableReport: React.FC<PrintableReportProps> = ({
-  settings,
-  title,
-  entries,
-  expenses = [],
-  employees = [],
-  settlements,
-  reportDate = getTodayDateString(),
-  onClosePrint,
-}) => {
+export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, ...report }) => {
+  // مزامنة تصل أثناء المعاينة لا تجعل المطبوع مختلفاً عن المعروض
+  const [{
+    settings,
+    title,
+    entries,
+    expenses = [],
+    employees = [],
+    settlements,
+    reportDate = getTodayDateString(),
+  }] = useState(report);
   const totalRevenue = entries.reduce((sum, e) => sum + e.amount, 0);
   const totalCash = entries
     .filter((e) => e.paymentMethod === 'cash')
@@ -73,31 +77,145 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
 
-  return (
-    <div className="print-overlay fixed inset-0 z-50 bg-slate-200 print:bg-white flex flex-col items-center justify-start p-4 overflow-y-auto">
-      {/* Top Floating Control Bar (Hidden on Print) */}
-      <div className="no-print bg-white w-full max-w-4xl p-4 rounded-xl shadow-lg border mb-4 flex items-center justify-between">
-        <div className="text-xs font-bold text-slate-800">
-          {t('printPreviewHint')}
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => window.print()}
-            className="bg-emerald-600 text-white font-bold px-4 py-2 rounded-lg text-xs cursor-pointer shadow-xs"
-          >
-            {t('printNowBtn')}
+  const desktop = window.electronAPI?.reportPdf ? window.electronAPI : null;
+  const [pdfUrl, setPdfUrl] = useState('');
+  const [previewFailed, setPreviewFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const isPreparing = !!desktop && !pdfUrl && !previewFailed;
+
+  useEffect(() => {
+    if (!desktop) return;
+    let cancelled = false;
+    let url = '';
+    const prepare = async () => {
+      try {
+        // الورقة مخفية على الشاشة، فلا يحمّل المتصفح خطوطها من تلقاء نفسه قبل الطباعة
+        await Promise.allSettled([...document.fonts].map((font) => font.load()));
+        const bytes = await desktop.reportPdf();
+        if (cancelled) return;
+        url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        setPdfUrl(url);
+      } catch {
+        if (!cancelled) setPreviewFailed(true);
+      }
+    };
+    void prepare();
+    return () => {
+      cancelled = true;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [desktop, attempt]);
+
+  // التركيز يبقى في المعاينة، ثم يعود إلى الزر الذي فتحها
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const appRoot = document.getElementById('root');
+    appRoot?.setAttribute('inert', '');
+    closeRef.current?.focus();
+    return () => {
+      appRoot?.removeAttribute('inert');
+      opener?.focus();
+    };
+  }, []);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.stopImmediatePropagation();
+      onClosePrint();
+    };
+    window.addEventListener('keydown', onKey, true);
+    // حين يكون التركيز داخل عارض PDF لا تصل ضغطة المفتاح إلى هذه الصفحة
+    const offPreviewEscape = desktop?.onReportEscape(onClosePrint);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      offPreviewEscape?.();
+    };
+  }, [desktop, onClosePrint]);
+
+  const handleRetry = () => {
+    setPreviewFailed(false);
+    setAttempt((n) => n + 1);
+  };
+
+  const handleSavePdf = async () => {
+    setSaveState('saving');
+    try {
+      setSaveState((await desktop!.saveReportPdf()) ? 'saved' : 'idle');
+    } catch {
+      setSaveState('failed');
+    }
+  };
+
+  const statusText = {
+    idle: t(desktop ? 'printPreviewHint' : 'printPreviewHintBrowser'),
+    saving: t('savePdfSaving'),
+    saved: t('savePdfDone'),
+    failed: t('savePdfFailed'),
+  }[saveState];
+  const secondaryButton =
+    'flex-1 sm:flex-none h-11 px-3 sm:px-4 whitespace-nowrap rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+
+  return createPortal(
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label={title}
+      dir={lang === 'ar' ? 'rtl' : 'ltr'}
+      className={`print-overlay fixed inset-0 z-50 flex flex-col ${desktop ? '' : 'overflow-y-auto'}`}
+    >
+      <div className="no-print sticky top-0 bg-white border-b border-slate-200 px-4 py-3 flex flex-wrap items-center gap-2">
+        <p
+          role="status"
+          className={`basis-full sm:basis-0 sm:flex-1 text-sm font-medium ${saveState === 'failed' ? 'text-rose-700' : 'text-slate-700'}`}
+        >
+          {statusText}
+        </p>
+        <button
+          onClick={() => window.print()}
+          disabled={isPreparing || saveState === 'saving'}
+          className="flex-1 sm:flex-none h-11 px-3 sm:px-4 whitespace-nowrap rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          <Printer className="w-4 h-4" />
+          <span>{t('print')}</span>
+        </button>
+        {desktop && (
+          <button onClick={handleSavePdf} disabled={isPreparing || saveState === 'saving'} className={secondaryButton}>
+            <Download className="w-4 h-4" />
+            <span>{t('savePdfBtn')}</span>
           </button>
-          <button
-            onClick={onClosePrint}
-            className="bg-slate-200 text-slate-700 font-bold px-4 py-2 rounded-lg text-xs cursor-pointer"
-          >
-            {t('closePreviewBtn')}
-          </button>
-        </div>
+        )}
+        <button ref={closeRef} onClick={onClosePrint} className={secondaryButton}>
+          <X className="w-4 h-4" />
+          <span>{t('close')}</span>
+        </button>
       </div>
 
+      {desktop && (
+        <div className="no-print flex-1 min-h-0 flex">
+          {isPreparing && (
+            <div role="status" className="m-auto p-6 flex flex-col items-center gap-4 text-sm font-medium text-slate-700">
+              <div className="oc-skeleton w-40 aspect-[210/297] rounded-xl"></div>
+              <span>{t('previewPreparing')}</span>
+            </div>
+          )}
+          {previewFailed && (
+            <div role="alert" className="m-auto p-6 flex flex-col items-center gap-4 text-center text-sm font-medium text-slate-700">
+              <span>{t('previewFailed')}</span>
+              <button onClick={handleRetry} className={secondaryButton}>
+                <RotateCcw className="w-4 h-4" />
+                <span>{t('previewRetry')}</span>
+              </button>
+            </div>
+          )}
+          {pdfUrl && <iframe src={`${pdfUrl}#toolbar=0&navpanes=0&view=FitH`} title={title} className="w-full max-w-4xl mx-auto border-0" />}
+        </div>
+      )}
+
       {/* Printable Sheet (Standard A4 dimensions) */}
-      <div className="print-paper bg-white text-slate-950 w-full max-w-4xl p-8 rounded-xl shadow-2xl border border-slate-200 print-break-inside-avoid">
+      <div className={`print-paper bg-white text-slate-950 w-full max-w-4xl mx-auto p-8 rounded-xl border border-slate-200 ${desktop ? 'print-only' : 'shrink-0 my-4'}`}>
         {/* Official Letterhead Header */}
         <div className="border-b-2 border-slate-900 pb-4 mb-6 flex items-start justify-between">
           <div>
@@ -221,7 +339,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
         )}
 
         {/* Footer & Signature Block */}
-        <div className="mt-12 pt-6 border-t border-slate-300 grid grid-cols-2 gap-8 text-xs font-bold text-slate-800 text-center">
+        <div className="print-break-inside-avoid mt-12 pt-6 border-t border-slate-300 grid grid-cols-2 gap-8 text-xs font-bold text-slate-800 text-center">
           <div>
             <p className="mb-8">{t('accountantSign')}</p>
             <p className="text-slate-400">{t('signatureLabel')}</p>
@@ -233,6 +351,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };

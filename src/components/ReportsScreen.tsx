@@ -8,7 +8,7 @@
  * @param {Employee[]} props.employees - قائمة الموظفين
  * @param {Service[]} props.services - قائمة الخدمات
  * @param {OfficeSettings} props.settings - اللغة والعملة
- * @param {Function} props.onPrintReport - طباعة تقرير (اختياري)
+ * @param {Function} props.onPrintReport - طباعة تقرير
  */
 import React, { useState } from 'react';
 import {
@@ -55,7 +55,7 @@ interface ReportsScreenProps {
   settlements: Settlement[];
   settings: OfficeSettings;
   onUpdateAttendance: (record: AttendanceRecord) => void;
-  onPrintReport?: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) => void;
+  onPrintReport: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) => void;
 }
 
 export const ReportsScreen: React.FC<ReportsScreenProps> = ({
@@ -240,14 +240,10 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   };
 
   const handlePrint = () => {
-    if (onPrintReport) {
-      if (activeTab === 'monthly') {
-        onPrintReport(activeTab, monthEntries, monthExpenses, `${range.label} · ${monthStart} → ${today}`);
-      } else {
-        onPrintReport(activeTab, filteredEntries, filteredExpenses, range.label);
-      }
+    if (activeTab === 'monthly') {
+      onPrintReport(activeTab, monthEntries, monthExpenses, `${range.label} · ${monthStart} → ${today}`);
     } else {
-      window.print();
+      onPrintReport(activeTab, filteredEntries, filteredExpenses, range.label);
     }
   };
 

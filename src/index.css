@@ -425,46 +425,46 @@ html.dark .hover\:bg-slate-200:hover {
   color: #ffffff !important;
 }
 
-/* Printable Report Sheet - must stay paper white in dark mode and render with
-   the exact same visual hierarchy as light mode (gray panels, table headers,
-   borders, muted text). Declared last so it wins against the dark overrides. */
-html.dark .print-paper,
-html.dark .print-paper * {
+/* Printable Report Sheet - white paper with the light-mode tokens in both
+   themes. The first two rules drop everything the dark overrides above put on
+   the sheet; the rest restore what its own classes ask for. Declared last, and
+   with the div, so they win. */
+.print-paper .bg-slate-50 { background-color: var(--color-slate-50) !important; }
+
+html.dark div.print-paper {
   background-color: #ffffff !important;
-  color: #0f172a !important;
-  border-color: #e2e8f0 !important;
+  color: var(--color-slate-950) !important;
+  border-color: var(--color-slate-200) !important;
 }
-
-html.dark .print-paper .bg-slate-50 { background-color: #f8fafc !important; }
-html.dark .print-paper .bg-slate-100,
-html.dark .print-paper tfoot { background-color: #f1f5f9 !important; }
-html.dark .print-paper .bg-slate-200,
-html.dark .print-paper thead tr { background-color: #e2e8f0 !important; }
-
-html.dark .print-paper .text-slate-400 { color: #94a3b8 !important; }
-html.dark .print-paper .text-slate-500 { color: #64748b !important; }
-html.dark .print-paper .text-slate-600 { color: #475569 !important; }
-html.dark .print-paper .text-slate-800 { color: #1e293b !important; }
-html.dark .print-paper .text-slate-900,
-html.dark .print-paper .text-slate-950 { color: #0f172a !important; }
-
-html.dark .print-paper .border-slate-300 { border-color: #cbd5e1 !important; }
-html.dark .print-paper .border-slate-900 { border-color: #0f172a !important; }
-html.dark .print-paper tbody tr { border-color: #e2e8f0 !important; }
-html.dark .print-paper thead tr { color: #0f172a !important; }
-
-/* Neutralize the generic dark-mode blue hover tint on report table rows */
+html.dark div.print-paper *,
 html.dark .print-paper tbody tr:hover {
-  background-color: #ffffff !important;
-  color: #0f172a !important;
+  background-color: transparent !important;
+  color: inherit !important;
+  border-color: currentcolor !important;
 }
 
-/* Print preview shell: the backdrop behind the A4 sheet must look like a
-   light desk in dark mode too (official paper form). Declared last so it
-   wins against the slate/white dark overrides. */
-html.dark .print-overlay {
-  background-color: #e2e8f0 !important;
-  color: #1e293b !important;
+html.dark .print-paper .bg-slate-50 { background-color: var(--color-slate-50) !important; color: var(--color-slate-900) !important; }
+html.dark .print-paper .bg-slate-100 { background-color: var(--color-slate-100) !important; }
+html.dark .print-paper .bg-slate-200 { background-color: var(--color-slate-200) !important; }
+html.dark .print-paper .bg-blue-50 { background-color: var(--color-blue-50) !important; }
+html.dark .print-paper .bg-orange-50 { background-color: var(--color-orange-50) !important; }
+
+html.dark .print-paper .text-slate-400 { color: var(--color-slate-400) !important; }
+html.dark .print-paper .text-slate-500 { color: var(--color-slate-500) !important; }
+html.dark .print-paper .text-slate-600 { color: var(--color-slate-600) !important; }
+html.dark .print-paper .text-slate-800 { color: var(--color-slate-800) !important; }
+html.dark .print-paper .text-slate-900 { color: var(--color-slate-900) !important; }
+html.dark .print-paper .text-blue-800 { color: var(--color-blue-800) !important; }
+html.dark .print-paper .text-orange-700 { color: var(--color-orange-700) !important; }
+
+html.dark .print-paper .border-slate-200 { border-color: var(--color-slate-200) !important; }
+html.dark .print-paper .border-slate-300 { border-color: var(--color-slate-300) !important; }
+html.dark .print-paper .border-slate-900 { border-color: var(--color-slate-900) !important; }
+html.dark .print-paper .border-blue-200 { border-color: var(--color-blue-200) !important; }
+html.dark .print-paper .border-orange-200 { border-color: var(--color-orange-200) !important; }
+
+.print-overlay {
+  background-color: var(--oc-canvas);
 }
 
 /* Custom Print Styles */
@@ -482,9 +482,46 @@ html.dark .print-overlay {
     background-color: #ffffff !important;
     color: #000000 !important;
   }
+  html,
   body {
     background-color: #ffffff !important;
     color: #000000 !important;
+  }
+  /* An open report is the only thing on paper, and it flows across pages: a
+     fixed or scrolling box repeats its first screen on every page instead. */
+  body:has(> .print-overlay) > :not(.print-overlay) {
+    display: none !important;
+  }
+  .print-overlay {
+    position: static;
+    display: block;
+    overflow: visible;
+    background-color: #ffffff;
+  }
+  .print-paper {
+    max-width: none;
+    margin: 0;
+    /* Half of a collapsed table border lies outside the table. */
+    padding: 0 1px;
+    border: 0;
+    border-radius: 0;
+    /* Same panels on paper as in the preview, whatever the dialog's
+       "background graphics" option says. */
+    print-color-adjust: exact;
+  }
+  .print-paper h2 {
+    break-after: avoid;
+  }
+  .print-paper thead {
+    display: table-header-group;
+  }
+  .print-paper thead,
+  .print-paper tr {
+    break-inside: avoid;
+  }
+  /* A footer group repeats on every page; the total belongs at the end only. */
+  .print-paper tfoot {
+    display: table-row-group;
   }
   .no-print {
     display: none !important;

@@ -1,4 +1,5 @@
-const { app, BrowserWindow, ipcMain, Menu, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, shell } = require('electron');
+const fs = require('fs');
 const path = require('path');
 const { db, initDatabase } = require('./database');
 const { SyncEngine } = require('./sync-engine');
@@ -43,6 +44,14 @@ function createWindow() {
   mainWindow.webContents.on('will-navigate', (event, url) => {
     if (isDev && url.startsWith('http://localhost:3000')) return;
     if (!url.startsWith('file://')) event.preventDefault();
+  });
+
+  // معاينة PDF تعمل في إطار معزول لا تصل ضغطاته إلى الواجهة، فنمرر لها Escape لإغلاق المعاينة
+  mainWindow.webContents.on('before-input-event', (_event, input) => {
+    const { focusedFrame, mainFrame } = mainWindow.webContents;
+    if (input.type === 'keyDown' && input.key === 'Escape' && focusedFrame && focusedFrame !== mainFrame) {
+      mainWindow.webContents.send('report:escape');
+    }
   });
 
   if (isDev) {
@@ -461,8 +470,24 @@ function setupIpcHandlers() {
     return { ...syncEngine.getState(), code: join.ok ? syncEngine.getState().code : '', join };
   });
 
-  // أمر الطباعة
-  ipcMain.on('app:print', (event) => {
-    event.sender.print({ silent: false, printBackground: true });
+  // التقرير المفتوح كصفحات PDF، بنفس محرك الطباعة وقواعد @media print
+  const renderReportPdf = () => mainWindow.webContents.printToPDF({ printBackground: true, preferCSSPageSize: true });
+
+  handle('report:pdf', () => {
+    gate.requireSession('reportPdf');
+    return renderReportPdf();
+  });
+
+  // المسار من نافذة الحفظ وحدها، ولا يُقبل من الواجهة
+  handle('report:savePdf', async () => {
+    gate.requireSession('saveReportPdf');
+    const pdf = await renderReportPdf();
+    const { canceled, filePath } = await dialog.showSaveDialog(mainWindow, {
+      defaultPath: path.join(app.getPath('documents'), `OfficeCash-${new Date().toLocaleDateString('en-CA')}.pdf`),
+      filters: [{ name: 'PDF', extensions: ['pdf'] }],
+    });
+    if (canceled || !filePath) return false;
+    await fs.promises.writeFile(filePath, pdf);
+    return true;
   });
 }

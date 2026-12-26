@@ -122,7 +122,9 @@ declare global {
       syncJoin: (code: string) => Promise<SyncStatus & { join?: { ok: boolean; error?: string } }>;
       onSyncStatus: (callback: (status: SyncStatus) => void) => () => void;
       onP2PSync: (callback: () => void) => () => void;
-      printReport: () => Promise<void>;
+      reportPdf: () => Promise<Uint8Array<ArrayBuffer>>;
+      saveReportPdf: () => Promise<boolean>;
+      onReportEscape: (callback: () => void) => () => void;
     };
   }
 }
