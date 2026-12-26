@@ -117,15 +117,15 @@ describe('formatters', () => {
   });
 
   it('getPaymentMethodLabel returns Arabic labels by default', () => {
-    expect(getPaymentMethodLabel('cash')).toBe('نقد');
-    expect(getPaymentMethodLabel('card')).toBe('شبكة (مدى)');
-    expect(getPaymentMethodLabel('transfer')).toBe('تحويل بنكي');
+    expect(getPaymentMethodLabel('cash')).toBe('نقداً');
+    expect(getPaymentMethodLabel('card')).toBe('بطاقة (جهاز الدفع)');
+    expect(getPaymentMethodLabel('transfer')).toBe('تحويل بنكي (تطبيق البنك)');
   });
 
   it('getPaymentMethodLabel returns English labels when lang is en', () => {
     expect(getPaymentMethodLabel('cash', 'en')).toBe('Cash');
-    expect(getPaymentMethodLabel('card', 'en')).toBe('Card (Mada)');
-    expect(getPaymentMethodLabel('transfer', 'en')).toBe('Bank Transfer');
+    expect(getPaymentMethodLabel('card', 'en')).toBe('Card (payment terminal)');
+    expect(getPaymentMethodLabel('transfer', 'en')).toBe('Bank transfer (banking app)');
   });
 
   it('getPaymentMethodBadgeClass returns a class string for every method', () => {

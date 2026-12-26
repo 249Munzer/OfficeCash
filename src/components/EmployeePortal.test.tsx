@@ -13,7 +13,7 @@ import {
   Settlement,
   PaymentMethod,
 } from '../types';
-import { getPaymentMethodLabel, getTodayDateString } from '../lib/formatters';
+import { getTodayDateString } from '../lib/formatters';
 
 const ar = translations.ar;
 const en = translations.en;
@@ -81,7 +81,7 @@ const entry = (
   createdAt: new Date().toISOString(),
 });
 
-// today's entries: أحمد (100 كاش + 50 شبكة) and سارة (200 كاش)
+// today's entries: أحمد (100 نقداً + 50 بطاقة) and سارة (200 كاش)
 const entries: FinancialEntry[] = [
   entry('e1', 'emp-1', 'أحمد', 100, 'cash', 'حلاقة'),
   entry('e2', 'emp-1', 'أحمد', 50, 'card', 'تنظيف'),
@@ -136,10 +136,10 @@ describe('EmployeePortal personal totals', () => {
   it('totals ONLY the active employee entries in all three cards', () => {
     renderPortal(ahmed, [ahmed, sara]);
 
-    // أحمد: 100 كاش + 50 شبكة = 150 مبيعات اليوم
+    // أحمد: 100 نقداً + 50 بطاقة = 150 مبيعات اليوم
     expect(cardAmount(ar.mySalesToday)).toBe(150);
     expect(cardAmount(ar.cashWithMe)).toBe(100);
-    expect(cardAmount(getPaymentMethodLabel('card'))).toBe(50);
+    expect(cardAmount(ar.cardShort)).toBe(50);
 
     // سجل معاملاتي يعرض معاملات أحمد فقط ولا يعرض معاملة سارة
     expect(screen.getByText('تنظيف')).toBeInTheDocument();
@@ -152,7 +152,7 @@ describe('EmployeePortal personal totals', () => {
     // سارة: 200 كاش فقط
     expect(cardAmount(ar.mySalesToday)).toBe(200);
     expect(cardAmount(ar.cashWithMe)).toBe(200);
-    expect(cardAmount(getPaymentMethodLabel('card'))).toBe(0);
+    expect(cardAmount(ar.cardShort)).toBe(0);
 
     expect(screen.getByText('خدمة سارة')).toBeInTheDocument();
     expect(screen.queryByText('تنظيف')).not.toBeInTheDocument();
@@ -163,7 +163,7 @@ describe('EmployeePortal personal totals', () => {
 
     expect(cardAmount(ar.mySalesToday)).toBe(0);
     expect(cardAmount(ar.cashWithMe)).toBe(0);
-    expect(cardAmount(getPaymentMethodLabel('card'))).toBe(0);
+    expect(cardAmount(ar.cardShort)).toBe(0);
   });
 });
 

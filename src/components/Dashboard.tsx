@@ -1,5 +1,5 @@
 ﻿/**
- * لوحة التحكم الرئيسية — تعرض ملخصات اليوم: الإيرادات (نقد/شبكة/تحويل)،
+ * لوحة التحكم الرئيسية — تعرض ملخصات اليوم: الإيرادات (نقد/بطاقة/تحويل)،
  * المصروفات، عمولات الموظفين، وصافي الدخل، مع تفصيل أداء كل موظف.
  * تدعم التنقل للشاشات الأخرى، فتح نافذة الإدخال السريع، وحذف معاملة بعد تأكيد.
  * @component
@@ -259,7 +259,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 min-w-0">
             {[
-              { key: 'cash', label: t('cash'), value: totalCash, note: t('percentageOfRevenue', { pct: pct(totalCash) }), tone: 'text-slate-900' },
+              { key: 'cash', label: t('cashShort'), value: totalCash, note: t('percentageOfRevenue', { pct: pct(totalCash) }), tone: 'text-slate-900' },
               { key: 'noncash', label: t('cardAndTransfer'), value: totalNonCash, note: t('percentageOfRevenue', { pct: pct(totalNonCash) }), tone: 'text-slate-900' },
               { key: 'expenses', label: t('totalExpenses'), value: totalExpenseAmount, note: t('todayExpensesCount', { count: todayExpenses.length }), tone: 'text-rose-600' },
             ].map((row) => (

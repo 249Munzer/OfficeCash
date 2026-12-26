@@ -4,7 +4,7 @@
 import React from 'react';
 import type { FinancialEntry, OfficeSettings, PaymentMethod } from '../../types';
 import type { makeT } from '../../lib/i18n';
-import { formatCurrency, getPaymentMethodLabel } from '../../lib/formatters';
+import { formatCurrency } from '../../lib/formatters';
 
 interface DayLedgerProps {
   t: ReturnType<typeof makeT>;
@@ -22,8 +22,8 @@ export const DayLedger: React.FC<DayLedgerProps> = ({ t, entries, settings, comm
 
   const rows: [string, number][] = [
     [t('cashWithMe'), sum('cash')],
-    [getPaymentMethodLabel('card', lang), sum('card')],
-    [getPaymentMethodLabel('transfer', lang), sum('transfer')],
+    [t('cardShort'), sum('card')],
+    [t('transferShort'), sum('transfer')],
   ];
 
   return (

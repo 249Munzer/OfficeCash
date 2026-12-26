@@ -63,6 +63,16 @@ describe('i18n', () => {
     expect(typeof ar).toBe('string');
   });
 
+  it('names the payment methods without any single-country network', () => {
+    const { ar, en } = translations;
+    expect([ar.paymentCash, ar.paymentCard, ar.paymentTransfer]).toEqual(['نقداً', 'بطاقة (جهاز الدفع)', 'تحويل بنكي (تطبيق البنك)']);
+    expect([en.paymentCash, en.paymentCard, en.paymentTransfer]).toEqual(['Cash', 'Card (payment terminal)', 'Bank transfer (banking app)']);
+    expect([ar.cashShort, ar.cardShort, ar.transferShort, ar.cardAndTransfer]).toEqual(['نقداً', 'بطاقة', 'تحويل', 'البطاقة والتحويل']);
+    expect([ar.taxNumberLabel, en.taxNumberLabel, ar.currencyCodeLabel, en.currencyCodeLabel]).toEqual(['الرقم الضريبي', 'Tax number', 'العملة', 'Currency']);
+    const text = JSON.stringify(translations);
+    expect(text.match(/mada|مدى[^ا-ي]|شبكة \/|نقد \+ شبكة|النقد والشبكة|كاش وشبكة|شبكة فقط|[^ل]شبكة:|شبكة \(\{/i)?.[0]).toBeUndefined();
+  });
+
   it('every translation key resolves to a non-empty string', () => {
     const keys = Object.keys(translations.ar) as TranslationKey[];
     for (const key of keys) {

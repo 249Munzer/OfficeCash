@@ -302,8 +302,8 @@ async function main() {
     const names = { employee: 'emp-b', payment: 'card' };
     for (const [id, name, options, marks, total, days, labels] of [
       ['PRN-20', 'filter-yesterday-ar', { filters: { date: 'yesterday' } }, 'S0002 X0002', 70, [1, 1]],
-      ['PRN-21', 'filter-employee-payment-ar', { filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'شبكة (مدى)']]],
-      ['PRN-22', 'filter-employee-payment-en', { language: 'en', filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'Card (Mada)']]],
+      ['PRN-21', 'filter-employee-payment-ar', { filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'بطاقة (جهاز الدفع)']]],
+      ['PRN-22', 'filter-employee-payment-en', { language: 'en', filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'Card (payment terminal)']]],
       ['PRN-23', 'filter-employee-en', { language: 'en', filters: { date: 'all', employee: 'emp-b' } }, 'S0004 S0003', 311, [9, 9], (t) => [[t.employee, 'Salem']]],
       ['PRN-24', 'filter-payment-en', { language: 'en', filters: { date: 'custom', from: daysAgo(9), to: today, payment: 'cash' } }, 'S0004 S0002 S0001', 131, [9, 0], (t) => [[t.paymentMethod, 'Cash']]],
       ['PRN-25', 'filter-service-search-en', { language: 'en', filters: { date: 'all', service: 'srv-1', search: 's0002' } }, 'S0002', 70, [1, 1], (t) => [[t.service, 'Renewal'], [t.searchTextLabel, 's0002']]],

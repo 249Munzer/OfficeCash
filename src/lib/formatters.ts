@@ -138,25 +138,13 @@ export function getCurrentTimeString(): string {
 }
 
 export function getPaymentMethodLabel(method: PaymentMethod, lang: Language = 'ar'): string {
-  if (lang === 'en') {
-    switch (method) {
-      case 'cash':
-        return 'Cash';
-      case 'card':
-        return 'Card (Mada)';
-      case 'transfer':
-        return 'Bank Transfer';
-      default:
-        return method;
-    }
-  }
   switch (method) {
     case 'cash':
-      return 'نقد';
+      return getTranslation(lang, 'paymentCash');
     case 'card':
-      return 'شبكة (مدى)';
+      return getTranslation(lang, 'paymentCard');
     case 'transfer':
-      return 'تحويل بنكي';
+      return getTranslation(lang, 'paymentTransfer');
     default:
       return method;
   }

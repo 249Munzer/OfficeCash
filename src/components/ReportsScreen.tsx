@@ -650,7 +650,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     <strong className="text-emerald-700 dir-ltr">{formatCurrency(monthlyCash, settings.currency, lang)}</strong>
                   </div>
                   <div className="flex justify-between py-1 border-b">
-                    <span>{t('totalCardMadaLabel')}</span>
+                    <span>{t('totalCardLabel')}</span>
                     <strong className="text-blue-700 dir-ltr">{formatCurrency(monthlyCard, settings.currency, lang)}</strong>
                   </div>
                   <div className="flex justify-between py-1 border-b">

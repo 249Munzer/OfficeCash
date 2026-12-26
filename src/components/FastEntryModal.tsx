@@ -312,7 +312,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   }`}
                 >
                   <Banknote className="w-4 h-4" />
-                  <span>{t('cashShort')}</span>
+                  <span className="text-center">{t('paymentCash')}</span>
                 </button>
 
                 <button
@@ -325,7 +325,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   }`}
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>{t('cardShort')}</span>
+                  <span className="text-center">{t('paymentCard')}</span>
                 </button>
 
                 <button
@@ -338,7 +338,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   }`}
                 >
                   <Building className="w-4 h-4" />
-                  <span>{t('transferShort')}</span>
+                  <span className="text-center">{t('paymentTransfer')}</span>
                 </button>
               </div>
             </div>

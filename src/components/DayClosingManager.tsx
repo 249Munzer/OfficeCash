@@ -212,7 +212,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
             </div>
 
             <div className="bg-blue-50 p-3.5 rounded-xl border border-blue-100">
-              <span className="text-xs text-blue-800 font-bold block">{t('totalCardMada')}</span>
+              <span className="text-xs text-blue-800 font-bold block">{t('totalCard')}</span>
               <span className="text-base font-black text-blue-900 dir-ltr">
                 {formatCurrency(totalCard, settings.currency, lang)}
               </span>
