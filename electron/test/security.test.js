@@ -681,3 +681,12 @@ test('deleting or replacing the list cannot drop a paid settlement', () => {
   paid(() => assertSettlementsKept(db, ['p']));
   assertSettlementsKept(db, ['q', 'missing']);
 });
+
+test('a settlement saved without a text id does not stop the next voucher', () => {
+  const db = setup();
+  T.upsertRows(db, 'financial_entries', [entry()]);
+  // كما يصل من نسخة مستوردة: SQLite تقبل المفتاح الفارغ
+  T.replaceTable(db, 'settlements', [settlement({ id: undefined, employeeId: 'emp-b' }), settlement({ id: null, employeeId: 'emp-b' })]);
+  assert.equal(T.listRows(db, 'settlements').length, 2);
+  assertEmployeeMayWrite(db, sessionA, 'settlements', settlement());
+});

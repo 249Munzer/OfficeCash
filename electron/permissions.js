@@ -77,7 +77,7 @@ function eligible(contract) {
  */
 function expectedSettlementId(db, employeeId, date, count) {
   const base = `set-${employeeId}-${date}`;
-  const used = new Set(db.prepare('SELECT id FROM settlements').all().map((r) => r.id));
+  const used = new Set(db.prepare('SELECT id FROM settlements').all().map((r) => r.id).filter((id) => typeof id === 'string'));
   let seq = count;
   for (const id of used) {
     if (id === base) seq = Math.max(seq, 1);

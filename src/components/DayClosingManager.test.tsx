@@ -39,6 +39,16 @@ it('reconciles a dinar drawer to the fils and words it in the office currency', 
   expect(screen.getByText('فائض نقد قدره: +0.016 د.ك')).toBeInTheDocument();
 });
 
+it('closes the day and issues its vouchers when an imported voucher has no id', () => {
+  const onAddSettlement = vi.fn();
+  const nameless = [undefined, null, 7].map((id) => ({ id, employeeId: 'other', type: 'daily_commission', periodEnd: '2020-01-01', amount: 1, status: 'paid' }) as unknown as Settlement);
+  const { onSaveDayClosing } = show('ر.ق', [1000], { employees: [emp('x', {})], settlements: nameless, onAddSettlement });
+  fireEvent.click(screen.getByRole('button', { name: ar.approveCloseToday }));
+  fireEvent.click(screen.getByRole('button', { name: ar.confirmCloseBtn }));
+  expect(onSaveDayClosing).toHaveBeenCalledTimes(1);
+  expect(onAddSettlement.mock.calls.map(([s]) => [s.id, s.amount])).toEqual([[`set-x-${today}`, 250]]);
+});
+
 it('saves a commission equal to the vouchers of that day', () => {
   const voucher: Settlement = {
     id: `set-raised-${today}`, employeeId: 'raised', employeeName: 'raised', type: 'daily_commission', periodStart: today, periodEnd: today,

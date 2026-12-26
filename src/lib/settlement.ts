@@ -128,7 +128,8 @@ export function settledForDay(
  * العملية الرئيسية تطبّق القاعدة نفسها (electron/permissions.js)، وأي تغيير هنا يلزم هناك.
  */
 export function unusedSettlementId(base: string, count: number, settlements: Pick<Settlement, 'id'>[]): string {
-  const used = new Set(settlements.map((s) => s.id));
+  // نسخة مستوردة قد تحمل سنداً بلا معرّف: لا يُقارن به، ولا يوقف إصدار السندات
+  const used = new Set(settlements.map((s) => s.id).filter((id) => typeof id === 'string'));
   let seq = count;
   for (const id of used) {
     if (id === base) seq = Math.max(seq, 1);
