@@ -1,4 +1,4 @@
-/** تجميع معاملات الفترة لتقريري الموظفين والخدمات، بلا إسقاط أي معاملة. */
+/** ترتيب صفوف التقارير، وتجميع معاملات الفترة لتقريري الموظفين والخدمات بلا إسقاط أي معاملة. */
 import type { FinancialEntry } from '../types';
 
 export interface EntryGroup<T> {
@@ -7,6 +7,13 @@ export interface EntryGroup<T> {
   record: T | null;
   /** فارغة لسجل بلا معاملات في الفترة */
   entries: FinancialEntry[];
+}
+
+/** ترتيب المطبوع وملف Excel: حسب التاريخ ثم الوقت، الأقدم أولاً. وقت التسجيل يفصل بين المتساويين فقط */
+export function oldestFirst<T extends { date: string; time: string; createdAt: string }>(rows: T[]): T[] {
+  const key = (row: T) => `${row.date} ${row.time}`;
+  const order = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+  return [...rows].sort((a, b) => order(key(a), key(b)) || order(a.createdAt, b.createdAt));
 }
 
 /**

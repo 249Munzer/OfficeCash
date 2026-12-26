@@ -155,13 +155,19 @@ describe('ReportsScreen', () => {
     expect(ids).not.toContain('prev-cash');
   });
 
-  it('tells the printed report whether it covers more than one day', () => {
-    const { todayEntry, expenses } = buildFixtures();
+  it('tells the printed report which dates it covers', () => {
+    const { today, monthStart, todayEntry, expenses } = buildFixtures();
     const onPrintReport = renderReports([todayEntry], expenses);
     fireEvent.click(screen.getByText(ar.printReport));
     fireEvent.click(screen.getByText(ar.last7Days));
     fireEvent.click(screen.getByText(ar.printReport));
-    expect(onPrintReport.mock.calls.map((call) => call[4])).toEqual([false, true]);
+    fireEvent.click(screen.getByText(ar.tabSettlement));
+    fireEvent.click(screen.getByText(ar.printReport));
+    const weekStart = new Date();
+    weekStart.setDate(weekStart.getDate() - 6);
+    expect(onPrintReport.mock.calls.map((call) => [call[4].start, call[4].end])).toEqual([[today, today], [getDateStringFrom(weekStart), today], [monthStart, today]]);
+    // التقرير الشهري باسمه، لا باسم الفلتر الذي لا يخصه
+    expect(onPrintReport.mock.calls[2][3]).toBe(ar.rangeMonth);
   });
 });
 

@@ -44,11 +44,25 @@ import {
 import { makeT, translations, validationMessage } from '../lib/i18n';
 import { entryServiceName } from '../lib/adHoc';
 import { DATE, exportToExcel, MONEY_TOTAL, TEXT, TIME } from '../lib/exportExcel';
+import { oldestFirst } from '../lib/reportGroups';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
 
 import { FieldCounter } from './FieldCounter';
+import type { ReportFilter, ReportPeriod } from './PrintableReport';
+
+/** ما تطبعه «طباعة السجل»: المعروض على الشاشة نفسه */
+export interface TransactionsPrint {
+  entries: FinancialEntry[];
+  /** تغيب مع «كافة السجلات»، فتؤخذ من الصفوف */
+  period?: ReportPeriod;
+  /** الفلاتر المفعّلة غير الفترة */
+  filters: ReportFilter[];
+  /** هل التاريخ ضمن الفترة المعروضة */
+  covers: (date: string) => boolean;
+}
+
 interface TransactionsTableProps {
   entries: FinancialEntry[];
   employees: Employee[];
@@ -58,7 +72,7 @@ interface TransactionsTableProps {
   onOpenFastEntry: () => void;
   onUpdateEntry: (entry: FinancialEntry) => void;
   onDeleteEntry: (id: string) => void;
-  onPrintReport?: () => void;
+  onPrintReport?: (report: TransactionsPrint) => void;
   /** تواريخ الأيام المُقفلة: معاملاتها للعرض فقط (لا تعديل ولا حذف) */
   lockedDates?: Set<string>;
 }
@@ -95,6 +109,15 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
   dYesterday.setDate(dYesterday.getDate() - 1);
   const yesterday = getDateStringFrom(dYesterday);
 
+  const covers = (date: string) => {
+    if (dateFilter === 'today') return date === today;
+    if (dateFilter === 'yesterday') return date === yesterday;
+    if (dateFilter === 'custom') return date >= customStartDate && date <= customEndDate;
+    return true;
+  };
+  const day = { today, yesterday }[dateFilter as 'today' | 'yesterday'];
+  const period = day ? { start: day, end: day } : dateFilter === 'custom' ? { start: customStartDate, end: customEndDate } : undefined;
+
   // Filtering Logic
   const filteredEntries = entries.filter((entry) => {    // Search query filter
     if (searchQuery.trim()) {
@@ -121,14 +144,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
       return false;
     }
 
-    // Date filter
-    if (dateFilter === 'today' && entry.date !== today) return false;
-    if (dateFilter === 'yesterday' && entry.date !== yesterday) return false;
-    if (dateFilter === 'custom') {
-      if (entry.date < customStartDate || entry.date > customEndDate) return false;
-    }
-
-    return true;
+    return covers(entry.date);
   });
 
   // Calculate totals for filtered list
@@ -144,7 +160,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
     .reduce((sum, e) => sum + e.amount, 0);
 
   const handleExportExcel = () => {
-    const rows = filteredEntries.map((e) => [
+    const rows = oldestFirst(filteredEntries).map((e) => [
       e.date,
       e.time,
       e.employeeName,
@@ -154,14 +170,28 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
       getPaymentMethodLabel(e.paymentMethod, lang),
       e.notes,
     ]);
-    const day = { today, yesterday }[dateFilter as 'today' | 'yesterday'];
     exportToExcel(settings, {
       name: t('exportTxName'),
-      period: day ? { start: day, end: day } : dateFilter === 'custom' ? { start: customStartDate, end: customEndDate } : undefined,
+      period,
       headers: translations[lang].exportTxHeaders,
       columns: [DATE, TIME, TEXT, TEXT, TEXT, MONEY_TOTAL, TEXT, TEXT],
       rows,
     });
+  };
+
+  const handlePrint = () => {
+    const filters: ReportFilter[] = [];
+    if (selectedEmployeeId !== 'all') {
+      filters.push({ label: t('employee'), value: employees.find((e) => e.id === selectedEmployeeId)?.name ?? '—' });
+    }
+    if (selectedServiceId !== 'all') {
+      filters.push({ label: t('service'), value: services.find((s) => s.id === selectedServiceId)?.name ?? '—' });
+    }
+    if (selectedPaymentMethod !== 'all') {
+      filters.push({ label: t('paymentMethod'), value: getPaymentMethodLabel(selectedPaymentMethod as PaymentMethod, lang) });
+    }
+    if (searchQuery.trim()) filters.push({ label: t('searchTextLabel'), value: searchQuery.trim() });
+    onPrintReport?.({ entries: filteredEntries, period, filters, covers });
   };
 
   return (
@@ -195,7 +225,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
             {onPrintReport && (
               <button
-                onClick={onPrintReport}
+                onClick={handlePrint}
                 className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"
               >
                 <Printer className="w-4 h-4 text-blue-600" />

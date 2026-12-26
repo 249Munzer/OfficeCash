@@ -23,6 +23,7 @@ import {
 } from '../lib/formatters';
 import { makeT, translations, validationMessage } from '../lib/i18n';
 import { DATE, exportToExcel, MONEY_TOTAL, TEXT, TIME } from '../lib/exportExcel';
+import { oldestFirst } from '../lib/reportGroups';
 import { validateAmount, validateStatement, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
@@ -104,7 +105,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
   const totalExpenseAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
 
   const handleExportExcel = () => {
-    const rows = expenses.map((e) => [
+    const rows = oldestFirst(expenses).map((e) => [
       e.date,
       e.time,
       e.category,

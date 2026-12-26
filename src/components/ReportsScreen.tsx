@@ -46,8 +46,9 @@ import { commissionTotalForEntries, computeNetIncome, round2 } from '../lib/sett
 import { breakMinutes, isMissingClockOut, workedMinutes } from '../lib/attendance';
 import { buildAttendanceReport } from '../lib/attendanceReport';
 import { isSalarySettlement } from '../lib/salary';
-import { groupEntries, latestEntry } from '../lib/reportGroups';
+import { groupEntries, latestEntry, oldestFirst } from '../lib/reportGroups';
 import { AttendanceReport } from './AttendanceReport';
+import type { ReportPeriod } from './PrintableReport';
 
 interface ReportsScreenProps {
   entries: FinancialEntry[];
@@ -58,7 +59,7 @@ interface ReportsScreenProps {
   settlements: Settlement[];
   settings: OfficeSettings;
   onUpdateAttendance: (record: AttendanceRecord) => void;
-  onPrintReport: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string, multiDay: boolean) => void;
+  onPrintReport: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string, period: ReportPeriod) => void;
 }
 
 export const ReportsScreen: React.FC<ReportsScreenProps> = ({
@@ -204,7 +205,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         period: monthly ? { start: monthStart, end: today } : range,
         headers: texts.exportSummaryHeaders,
         columns: [DATE, TIME, TEXT, TEXT, TEXT, MONEY_TOTAL, TEXT],
-        rows: (monthly ? monthEntries : filteredEntries).map((e) => [
+        rows: oldestFirst(monthly ? monthEntries : filteredEntries).map((e) => [
           e.date,
           e.time,
           e.employeeName,
@@ -245,7 +246,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
         headers: texts.exportAttendanceHeaders,
         columns: [TEXT, DATE, TIME, TIME, COUNT_TOTAL, COUNT_TOTAL],
         rows: attendanceRows.flatMap((row) =>
-          row.records.map((r) => {
+          [...row.records].sort((a, b) => `${a.date} ${a.clockIn}`.localeCompare(`${b.date} ${b.clockIn}`)).map((r) => {
             const missing = isMissingClockOut(r, today);
             return [row.employeeName, r.date, r.clockIn, r.clockOut, missing ? null : breakMinutes(r, now), missing ? null : workedMinutes(r, now)];
           })
@@ -256,9 +257,9 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
   const handlePrint = () => {
     if (activeTab === 'monthly') {
-      onPrintReport(activeTab, monthEntries, monthExpenses, `${range.label} · ${monthStart} → ${today}`, monthStart !== today);
+      onPrintReport(activeTab, monthEntries, monthExpenses, t('rangeMonth'), { start: monthStart, end: today });
     } else {
-      onPrintReport(activeTab, filteredEntries, filteredExpenses, range.label, range.start !== range.end);
+      onPrintReport(activeTab, filteredEntries, filteredExpenses, range.label, range);
     }
   };
 

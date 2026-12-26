@@ -15,7 +15,8 @@
  * @param {string} props.title - عنوان التقرير
  * @param {FinancialEntry[]} props.entries - الحركات
  * @param {Expense[]} [props.expenses] - المصروفات (اختياري)
- * @param {boolean} [props.multiDay] - التقرير يغطي أكثر من يوم، فيظهر تاريخ كل حركة
+ * @param {ReportPeriod} [props.period] - فترة التقرير (عند غيابها: من أول وآخر تاريخ في الصفوف)
+ * @param {ReportFilter[]} [props.filters] - فلاتر جعلت الحركات جزءاً من الفترة، فلا يُحسب لها صافٍ
  * @param {string} [props.reportDate] - تاريخ التقرير (افتراضي: اليوم)
  * @param {Function} props.onClosePrint - إغلاق المعاينة
  */
@@ -33,12 +34,24 @@ import {
   currencyDecimals,
   formatCurrency,
   formatDateArabic,
+  formatPeriod,
   getTodayDateString,
   getPaymentMethodLabel,
 } from '../lib/formatters';
 import { commissionTotalForEntries, computeNetIncome } from '../lib/settlement';
 import { makeT } from '../lib/i18n';
+import { oldestFirst } from '../lib/reportGroups';
 import { entryServiceName } from '../lib/adHoc';
+
+export interface ReportPeriod {
+  start: string;
+  end: string;
+}
+
+export interface ReportFilter {
+  label: string;
+  value: string;
+}
 
 interface PrintableReportProps {
   settings: OfficeSettings;
@@ -47,7 +60,8 @@ interface PrintableReportProps {
   expenses?: Expense[];
   employees: Employee[];
   settlements: Settlement[];
-  multiDay?: boolean;
+  period?: ReportPeriod;
+  filters?: ReportFilter[];
   reportDate?: string;
   onClosePrint: () => void;
 }
@@ -57,13 +71,23 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
   const [{
     settings,
     title,
-    entries,
-    expenses = [],
+    entries: givenEntries,
+    expenses: givenExpenses = [],
     employees = [],
     settlements,
-    multiDay = false,
+    period: givenPeriod,
+    filters = [],
     reportDate = getTodayDateString(),
   }] = useState(report);
+  const entries = oldestFirst(givenEntries);
+  // مصروفات المكتب كله لا تُطرح من جزء من المعاملات
+  const isPartial = filters.length > 0;
+  const expenses = isPartial ? [] : oldestFirst(givenExpenses);
+  const dates = [...entries, ...expenses].map((row) => row.date).sort();
+  const period =
+    givenPeriod?.start && givenPeriod.end ? givenPeriod : dates.length > 0 ? { start: dates[0], end: dates[dates.length - 1] } : null;
+  // الفترة أكثر من يوم: يظهر تاريخ كل حركة
+  const multiDay = !!period && period.start !== period.end;
   const totalRevenue = entries.reduce((sum, e) => sum + e.amount, 0);
   const totalCash = entries
     .filter((e) => e.paymentMethod === 'cash')
@@ -254,9 +278,22 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
         {/* Report Title */}
         <div className="bg-slate-100 p-3 rounded-lg text-center font-bold text-sm text-slate-900 mb-6 border">
           {title}
+          <div className="mt-1 text-xs">
+            {t('periodLabel')}: <bdi>{period ? formatPeriod(period.start, period.end, lang) : t('filterAllHistory')}</bdi>
+          </div>
+          {isPartial && (
+            <div className="mt-1 text-xs wrap-anywhere">
+              {filters.map(({ label, value }, i) => (
+                <React.Fragment key={label}>
+                  {i > 0 && ' · '}
+                  {label}: <bdi>{value}</bdi>
+                </React.Fragment>
+              ))}
+            </div>
+          )}
         </div>
 
-        {/* KPI Financial Totals: صف واحد بأربع بطاقات أو خمس، والمبالغ على خط واحد ولو التف عنوان */}
+        {/* KPI Financial Totals: صف واحد من ثلاث بطاقات إلى خمس، والمبالغ على خط واحد ولو التف عنوان */}
         <div className="grid grid-flow-col auto-cols-fr gap-2 mb-6 text-xs text-center">
           <div className="flex flex-col justify-between px-1 py-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('totalRevenue')}</span>
@@ -270,16 +307,18 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
             <span className="block text-slate-500 font-bold mb-1">{t('cardAndTransfer')}</span>
             <strong className="text-sm dir-ltr">{money(totalCard + totalTransfer)}</strong>
           </div>
-          {employeeCommission > 0 && (
+          {!isPartial && employeeCommission > 0 && (
             <div className="flex flex-col justify-between px-1 py-3 bg-orange-50 border border-orange-200 rounded-lg">
               <span className="block text-orange-700 font-bold mb-1">{t('employeeCommission')}</span>
               <strong className="text-sm dir-ltr">{money(employeeCommission)}</strong>
             </div>
           )}
-          <div className="flex flex-col justify-between px-1 py-3 bg-blue-50 border border-blue-200 rounded-lg">
-            <span className="block text-blue-800 font-bold mb-1">{t('netPeriod')}</span>
-            <strong className="text-sm dir-ltr">{money(netIncome)}</strong>
-          </div>
+          {!isPartial && (
+            <div className="flex flex-col justify-between px-1 py-3 bg-blue-50 border border-blue-200 rounded-lg">
+              <span className="block text-blue-800 font-bold mb-1">{t('netPeriod')}</span>
+              <strong className="text-sm dir-ltr">{money(netIncome)}</strong>
+            </div>
+          )}
         </div>
 
         {/* Entries Table: النص الطويل بلا مسافات يُكسر، وإلا دفع الأعمدة خارج الورقة */}

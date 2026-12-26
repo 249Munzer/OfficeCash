@@ -93,6 +93,31 @@ describe.each(['ar', 'en'] as const)('Excel export (%s)', (lang) => {
     expect(x.cell('F6').value).toBe(0);
   });
 
+  it('orders rows by date then time, not by when they were recorded, and leaves the screen as it is', async () => {
+    // بترتيب التسجيل، الأحدث تسجيلاً أولاً كما تعيده قاعدة البيانات
+    const list = [
+      entry({ date: yesterday, time: '08:00:00', statement: 'late', createdAt: `${today}T12:00` }),
+      entry({ time: '15:00:00', statement: 'c' }),
+      entry({ time: '09:00', statement: 'b2', createdAt: `${today}T10:00` }),
+      entry({ time: '09:00', statement: 'b1', createdAt: `${today}T09:00` }),
+    ];
+    const onScreen = () => [...screen.getByRole('table').querySelectorAll('tbody tr')].map((tr) => tr.querySelectorAll('td')[4].textContent);
+    const { unmount } = table(list);
+    fireEvent.change(screen.getByDisplayValue(new RegExp(t.filterToday.split(' ')[0])), { target: { value: 'all' } });
+    let x = await file();
+    expect([5, 6, 7, 8].map((n) => x.row(n)[4])).toEqual(['late', 'b1', 'b2', 'c']);
+    expect(onScreen()).toEqual(['late', 'c', 'b2', 'b1']);
+    unmount();
+    const attendance = [today, yesterday].map((date) => ({ id: date, employeeId: 'e1', date, clockIn: '08:00', clockOut: '09:00', breaks: [], status: 'done', createdAt: date })) as unknown as AttendanceRecord[];
+    reports({ entries: list, attendance });
+    fireEvent.click(screen.getByText(t.last7Days));
+    x = await file();
+    expect([5, 6, 7, 8].map((n) => x.row(n)[4])).toEqual(['late', 'b1', 'b2', 'c']);
+    fireEvent.click(screen.getByRole('button', { name: t.tabAttendance }));
+    x = await file();
+    expect([x.row(5)[1], x.row(6)[1]]).toEqual([serial(yesterday), serial(today)]);
+  });
+
   it('exports expenses under the period they cover', async () => {
     const expense = (date: string, amount: number) => ({ id: date, date, time: '10:00', category: 'ضيافة', statement: 'قهوة', amount, createdAt: date }) as Expense;
     render(
@@ -104,7 +129,7 @@ describe.each(['ar', 'en'] as const)('Excel export (%s)', (lang) => {
     expect(downloaded!.name).toBe(`${t.exportExpenseName.replace(/ /g, '_')}_${yesterday}_${today}.xlsx`);
     expect(x.cell('A2').value).toContain(t.exportExpenseName);
     expect(x.row(4)[4]).toBe(money(t.amount));
-    expect(x.row(6)[0]).toBe(serial(yesterday));
+    expect([x.row(5)[0], x.row(6)[0]]).toEqual([serial(yesterday), serial(today)]);
     expect(x.cell('E8')).toMatchObject({ value: 25, formula: 'SUM(E5:E6)' });
   });
 
