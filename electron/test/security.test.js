@@ -690,3 +690,21 @@ test('a settlement saved without a text id does not stop the next voucher', () =
   assert.equal(T.listRows(db, 'settlements').length, 2);
   assertEmployeeMayWrite(db, sessionA, 'settlements', settlement());
 });
+
+test('a new voucher number follows the office format; saved ones stay as they are', () => {
+  const db = setup();
+  const fresh = (voucherNo) => settlement({ id: 'set-new', voucherNo });
+  for (const good of ['SF-20261224-001', 'SF-20261224-1000']) assertSettlementWrite(db, fresh(good));
+  for (const bad of ['V', '', undefined, 5, '=HYPERLINK("x")', 'SF-20261224-1', 'SF-20261223-001', 'SF-20261224-001 ', 'x'.repeat(5000)]) {
+    assert.throws(() => assertSettlementWrite(db, fresh(bad)), (e) => e.code === 'INVALID_ROW', String(bad));
+  }
+  T.upsertRows(db, 'settlements', [settlement({ voucherNo: 'قديم 7' })]);
+  assertSettlementWrite(db, settlement({ voucherNo: 'قديم 7', status: 'paid' }));
+  assert.throws(() => assertSettlementWrite(db, settlement({ voucherNo: 'جديد 7' })), (e) => e.code === 'INVALID_ROW');
+});
+
+test('the voucher numbers the app builds are accepted', () => {
+  const db = setup();
+  const [row] = settlementLib.buildDayCloseSettlements({ entries: [entry()], employees: [EMP_A], settlements: [], date: '2026-12-24', now: new Date().toISOString() });
+  assertSettlementWrite(db, row);
+});

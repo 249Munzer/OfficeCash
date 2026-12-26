@@ -23,7 +23,13 @@ class SettlementPaidError extends Error {
  */
 function assertSettlementWrite(db, row) {
   const existing = row && typeof row.id === 'string' ? getRow(db, 'settlements', row.id) : null;
-  if (!existing || existing.status !== 'paid') return;
+  if (existing?.status !== 'paid') {
+    // الرقم المحفوظ يبقى كما هو؛ الجديد بصيغة voucherNoFor في src/lib/settlement.ts وليوم السند نفسه
+    if (existing && existing.voucherNo === row.voucherNo) return;
+    const [, day] = (typeof row.voucherNo === 'string' && /^SF-(\d{8})-\d{3,6}$/.exec(row.voucherNo)) || [];
+    if (!day || day !== String(row.periodEnd).replace(/-/g, '')) throw new InvalidRowError('settlements:voucherNo');
+    return;
+  }
   const next = encodeRow('settlements', row);
   for (const f of Object.keys(next)) {
     // createdAt الفارغ يملؤه الحفظ بوقته
