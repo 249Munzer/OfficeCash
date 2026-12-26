@@ -63,6 +63,37 @@ describe('PrintableReport preview', () => {
     expect(await screen.findByText(t.savePdfFailed)).toBeTruthy();
   });
 
+  it('stays open while the PDF is being saved, then closes again whatever the result', async () => {
+    let viewerEscape!: () => void;
+    window.electronAPI!.onReportEscape = (callback) => ((viewerEscape = callback), offEscape);
+    reportPdf.mockResolvedValue(new Uint8Array([1]));
+    show();
+    await screen.findByTitle('تقرير');
+    const tryToClose = () => {
+      fireEvent.click(button(t.close));
+      fireEvent.keyDown(window, { key: 'Escape' });
+      viewerEscape();
+    };
+    for (const [finish, message] of [
+      ['saved', t.savePdfDone],
+      ['cancelled', t.printPreviewHint],
+      ['failed', t.savePdfFailed],
+    ]) {
+      onClose.mockClear();
+      let settle!: () => void;
+      saveReportPdf.mockReturnValueOnce(new Promise((resolve, reject) => (settle = () => (finish === 'failed' ? reject(new Error('EBUSY')) : resolve(finish === 'saved')))));
+      fireEvent.click(button(t.savePdfBtn));
+      expect(screen.getByText(t.savePdfSaving)).toBeTruthy();
+      expect(button(t.close).disabled).toBe(true);
+      tryToClose();
+      expect(onClose).not.toHaveBeenCalled();
+      settle();
+      await screen.findByText(message);
+      tryToClose();
+      expect(onClose).toHaveBeenCalledTimes(3);
+    }
+  });
+
   it('starts on the close button and closes with Escape', () => {
     reportPdf.mockReturnValue(new Promise(() => {}));
     show();

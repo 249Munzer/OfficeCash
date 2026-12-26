@@ -587,10 +587,7 @@ html.dark ::-webkit-scrollbar-thumb {
 .oc-skeleton {
   position: relative;
   overflow: hidden;
-  background-color: #e2e8f0;
-}
-html.dark .oc-skeleton {
-  background-color: #1e293b;
+  background-color: var(--oc-border);
 }
 .oc-skeleton::after {
   content: '';

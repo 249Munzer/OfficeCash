@@ -152,20 +152,25 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
     };
   }, []);
 
+  // إغلاق المعاينة أثناء الحفظ يخفي نتيجته
+  const isSaving = saveState === 'saving';
   useEffect(() => {
+    const close = () => {
+      if (!isSaving) onClosePrint();
+    };
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.stopImmediatePropagation();
-      onClosePrint();
+      close();
     };
     window.addEventListener('keydown', onKey, true);
     // حين يكون التركيز داخل عارض PDF لا تصل ضغطة المفتاح إلى هذه الصفحة
-    const offPreviewEscape = desktop?.onReportEscape(onClosePrint);
+    const offPreviewEscape = desktop?.onReportEscape(close);
     return () => {
       window.removeEventListener('keydown', onKey, true);
       offPreviewEscape?.();
     };
-  }, [desktop, onClosePrint]);
+  }, [desktop, isSaving, onClosePrint]);
 
   const handleRetry = () => {
     setPreviewFailed(false);
@@ -188,7 +193,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
     failed: t('savePdfFailed'),
   }[saveState];
   const secondaryButton =
-    'flex-1 sm:flex-none h-11 px-3 sm:px-4 whitespace-nowrap rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
+    'h-11 px-3 sm:px-4 whitespace-nowrap rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed';
 
   return createPortal(
     <div
@@ -207,19 +212,19 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
         </p>
         <button
           onClick={() => window.print()}
-          disabled={isPreparing || saveState === 'saving'}
+          disabled={isPreparing || isSaving}
           className="flex-1 sm:flex-none h-11 px-3 sm:px-4 whitespace-nowrap rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-bold flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
           <Printer className="w-4 h-4" />
           <span>{t('print')}</span>
         </button>
         {desktop && (
-          <button onClick={handleSavePdf} disabled={isPreparing || saveState === 'saving'} className={secondaryButton}>
+          <button onClick={handleSavePdf} disabled={isPreparing || isSaving} className={`flex-1 sm:flex-none ${secondaryButton}`}>
             <Download className="w-4 h-4" />
             <span>{t('savePdfBtn')}</span>
           </button>
         )}
-        <button ref={closeRef} onClick={onClosePrint} className={secondaryButton}>
+        <button ref={closeRef} onClick={onClosePrint} disabled={isSaving} className={`flex-1 sm:flex-none ${secondaryButton}`}>
           <X className="w-4 h-4" />
           <span>{t('close')}</span>
         </button>
