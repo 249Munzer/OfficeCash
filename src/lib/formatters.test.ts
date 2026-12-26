@@ -12,8 +12,6 @@ import {
   getCurrentTimeString,
   getPaymentMethodLabel,
   getPaymentMethodBadgeClass,
-  csvCell,
-  exportToCSV,
 } from './formatters';
 
 describe('formatters', () => {
@@ -123,48 +121,5 @@ describe('formatters', () => {
     expect(getPaymentMethodBadgeClass('cash')).toContain('emerald');
     expect(getPaymentMethodBadgeClass('card')).toContain('blue');
     expect(getPaymentMethodBadgeClass('transfer')).toContain('slate');
-  });
-
-  it('exportToCSV escapes quotes and triggers a download', () => {
-    const clickSpy = { called: 0 };
-    const originalClick = HTMLAnchorElement.prototype.click;
-    HTMLAnchorElement.prototype.click = function () {
-      clickSpy.called += 1;
-    };
-    try {
-      exportToCSV('test', ['a', 'b'], [['x"y', 2]]);
-      expect(clickSpy.called).toBe(1);
-    } finally {
-      HTMLAnchorElement.prototype.click = originalClick;
-    }
-  });
-
-  it('csvCell neutralizes text that a spreadsheet would run as a formula', () => {
-    for (const lead of ['=', '+', '-', '@', '\t', '\r', '\n']) {
-      expect(csvCell(`${lead}1+1`)).toBe(`"'${lead}1+1"`);
-    }
-    expect(csvCell('=HYPERLINK("x")')).toBe(`"'=HYPERLINK(""x"")"`);
-  });
-
-  it('csvCell neutralizes formulas after a separator that Excel may split on', () => {
-    expect(csvCell('x;=1+1')).toBe(`"x;'=1+1"`);
-    expect(csvCell('x; @SUM(A1)')).toBe(`"x; '@SUM(A1)"`);
-    expect(csvCell('x\n=1+1')).toBe(`"x\n'=1+1"`);
-    expect(csvCell('x\t-1')).toBe(`"x\t'-1"`);
-    expect(csvCell('طباعة; تصوير')).toBe('"طباعة; تصوير"');
-  });
-
-  it('csvCell neutralizes formulas hidden behind quotes', () => {
-    expect(csvCell('x;"=1+1')).toBe(`"x;""'=1+1"`);
-    expect(csvCell('x; "" @SUM(A1)')).toBe(`"x; """" '@SUM(A1)"`);
-    expect(csvCell('"=1+1')).toBe(`"'""=1+1"`);
-    expect(csvCell('طباعة; "ملوّن"')).toBe('"طباعة; ""ملوّن"""');
-  });
-
-  it('csvCell leaves numbers and ordinary text alone', () => {
-    expect(csvCell(-25.5)).toBe('"-25.5"');
-    expect(csvCell('تجديد إقامة')).toBe('"تجديد إقامة"');
-    expect(csvCell('a=b')).toBe('"a=b"');
-    expect(csvCell(undefined)).toBe('""');
   });
 });

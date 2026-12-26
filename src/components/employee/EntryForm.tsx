@@ -6,6 +6,7 @@ import type { OfficeSettings, PaymentMethod, Service } from '../../types';
 import { validationMessage, type makeT } from '../../lib/i18n';
 import { formatCurrency, getPaymentMethodLabel } from '../../lib/formatters';
 import { FIELD_LIMITS, validateAmount } from '../../lib/validation';
+import { AD_HOC_SERVICE_ID } from '../../lib/adHoc';
 import { FieldCounter } from '../FieldCounter';
 import { useToast } from '../Toast';
 
@@ -58,7 +59,7 @@ export const EntryForm: React.FC<EntryFormProps> = ({ t, services, settings, isT
     // الخدمة اختيارية كما في نافذة التسجيل السريع (F2)
     const srv = services.find((s) => s.id === serviceId);
     const saved = onSubmit({
-      serviceId: srv ? srv.id : 'ad-hoc',
+      serviceId: srv ? srv.id : AD_HOC_SERVICE_ID,
       serviceName: srv ? srv.name : t('feUntitledService'),
       amount: parseFloat(amount),
       paymentMethod,

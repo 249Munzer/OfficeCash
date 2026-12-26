@@ -29,6 +29,7 @@ import { Employee, Service, PaymentMethod, OfficeSettings } from '../types';
 import { formatCurrency, shortName } from '../lib/formatters';
 import { makeT, validationMessage } from '../lib/i18n';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
+import { AD_HOC_SERVICE_ID } from '../lib/adHoc';
 import { playSuccessSound } from '../lib/audio';
 import { motion, AnimatePresence } from 'motion/react';
 import { useToast } from './Toast';
@@ -139,7 +140,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
     onAddEntry({
       employeeId: emp.id,
       employeeName: emp.name,
-      serviceId: srv ? srv.id : 'ad-hoc',
+      serviceId: srv ? srv.id : AD_HOC_SERVICE_ID,
       serviceName,
       amount: numAmount,
       paymentMethod,

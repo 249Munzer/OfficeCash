@@ -4,7 +4,7 @@
  */
 
 /**
- * دوال التنسيق المشتركة — عملات، تواريخ، أوقات، CSV، Strings التاريخ.
+ * دوال التنسيق المشتركة — عملات، تواريخ، أوقات، Strings التاريخ.
  * يستخدم `Intl.NumberFormat` و `Intl.DateTimeFormat` مع locale `ar-SA`/`en-US`.
  * يصدّر `DEFAULT_CURRENCY` للعملة الافتراضية الموحّدة.
  * @module lib/formatters
@@ -161,38 +161,4 @@ export function getPaymentMethodBadgeClass(method: PaymentMethod): string {
     default:
       return 'bg-slate-100 text-slate-800 border-slate-200';
   }
-}
-
-/**
- * Downloads a CSV file with UTF-8 BOM so Microsoft Excel correctly handles Arabic text
- */
-/**
- * خلية CSV آمنة: نص يبدأ برمز صيغة (= + - @) ينفّذه Excel عند فتح الملف، فنسبقه بفاصلة عليا.
- * وExcel بإعدادات تفصل بـ `;` قد يقسم الخلية من داخلها، فنحمي ما بعد الفواصل والأسطر أيضاً.
- * الأرقام لا تتغيّر حتى تبقى قابلة للجمع.
- */
-export function csvCell(cell: string | number | null | undefined): string {
-  let safe = String(cell ?? '');
-  if (typeof cell === 'string') {
-    safe = safe.replace(/([;\t\r\n][\s"']*)(?=[=+\-@])/g, "$1'");
-    if (/^[\s"']*[=+\-@]|^[\t\r\n]/.test(safe)) safe = `'${safe}`;
-  }
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
-export function exportToCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const bom = '\uFEFF';
-  const csvContent = [
-    headers.map(csvCell).join(','),
-    ...rows.map(row => row.map(csvCell).join(',')),
-  ].join('\n');
-
-  const blob = new Blob([bom + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', `${filename}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
 }

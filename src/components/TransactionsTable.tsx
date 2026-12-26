@@ -1,6 +1,6 @@
 ﻿/**
  * جدول المعاملات — عرض المعاملات مع فلترة بالموظف والخدمة وطريقة الدفع والتاريخ،
- * بحث، تعديل/حذف مع تأكيد، ترقيم صفحات، وتصدير إلى CSV أو طباعة.
+ * بحث، تعديل/حذف مع تأكيد، ترقيم صفحات، وتصدير إلى Excel أو طباعة.
  * @component
  * @param {Object} props
  * @param {FinancialEntry[]} props.entries - سجل المعاملات
@@ -36,13 +36,14 @@ import {
   formatTimeArabic,
   getPaymentMethodBadgeClass,
   getPaymentMethodLabel,
-  exportToCSV,
   getTodayDateString,
   getDateStringFrom,
   shortName,
   formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations, validationMessage } from '../lib/i18n';
+import { entryServiceName } from '../lib/adHoc';
+import { DATE, exportToExcel, MONEY_TOTAL, TEXT, TIME } from '../lib/exportExcel';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
@@ -99,7 +100,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchEmp = entry.employeeName.toLowerCase().includes(q);
-      const matchSrv = entry.serviceName.toLowerCase().includes(q);
+      const matchSrv = entryServiceName(entry, lang).toLowerCase().includes(q);
       const matchStmt = (entry.statement || '').toLowerCase().includes(q);
       const matchAmount = String(entry.amount).includes(q);
       if (!matchEmp && !matchSrv && !matchStmt && !matchAmount) return false;
@@ -142,20 +143,25 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
     .filter((e) => e.paymentMethod === 'transfer')
     .reduce((sum, e) => sum + e.amount, 0);
 
-  // Handle Export CSV
-  const handleExportCSV = () => {
-    const headers = translations[lang].csvTxHeaders;
+  const handleExportExcel = () => {
     const rows = filteredEntries.map((e) => [
       e.date,
       e.time,
       e.employeeName,
-      e.serviceName,
-      e.statement || '',
+      entryServiceName(e, lang),
+      e.statement,
       e.amount,
       getPaymentMethodLabel(e.paymentMethod, lang),
-      e.notes || '',
+      e.notes,
     ]);
-    exportToCSV(`${t('csvTxName')}${dateFilter}_${today}`, headers, rows);
+    const day = { today, yesterday }[dateFilter as 'today' | 'yesterday'];
+    exportToExcel(settings, {
+      name: t('exportTxName'),
+      period: day ? { start: day, end: day } : dateFilter === 'custom' ? { start: customStartDate, end: customEndDate } : undefined,
+      headers: translations[lang].exportTxHeaders,
+      columns: [DATE, TIME, TEXT, TEXT, TEXT, MONEY_TOTAL, TEXT, TEXT],
+      rows,
+    });
   };
 
   return (
@@ -180,7 +186,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
             </button>
 
             <button
-              onClick={handleExportCSV}
+              onClick={handleExportExcel}
               className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2 rounded-full text-xs font-bold flex items-center gap-1.5 cursor-pointer"
             >
               <Download className="w-4 h-4 text-emerald-600" />
@@ -365,7 +371,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       <span className="block truncate" title={entry.employeeName}>{shortName(entry.employeeName)}</span>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-900 max-w-[10rem]">
-                      <span className="block truncate" title={entry.serviceName}>{entry.serviceName}</span>
+                      <span className="block truncate" title={entryServiceName(entry, lang)}>{entryServiceName(entry, lang)}</span>
                     </td>
                     <td className="px-4 py-3 text-slate-500 max-w-[10rem] truncate" title={entry.statement || undefined}>
                       {entry.statement || '—'}
@@ -401,7 +407,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                           <Edit2 className="w-3.5 h-3.5" />
                         </button>
                         <button
-                          onClick={() => setDeletingEntry({ id: entry.id, name: entry.serviceName })}
+                          onClick={() => setDeletingEntry({ id: entry.id, name: entryServiceName(entry, lang) })}
                           className="p-1.5 rounded text-rose-500 hover:text-rose-700 hover:bg-rose-50 cursor-pointer transition-colors"
                           title={t('deleteEntryTooltip')}
                         >

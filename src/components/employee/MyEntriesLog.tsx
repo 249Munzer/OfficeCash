@@ -5,6 +5,7 @@ import React, { useState } from 'react';
 import { Search } from 'lucide-react';
 import type { FinancialEntry, OfficeSettings } from '../../types';
 import type { makeT } from '../../lib/i18n';
+import { entryServiceName } from '../../lib/adHoc';
 import { EntryRow } from './EntryRow';
 
 interface MyEntriesLogProps {
@@ -18,7 +19,7 @@ export const MyEntriesLog: React.FC<MyEntriesLogProps> = ({ t, entries, settings
   const q = search.trim().toLowerCase();
   const filtered = entries.filter(
     (e) =>
-      e.serviceName.toLowerCase().includes(q) ||
+      entryServiceName(e, settings.language).toLowerCase().includes(q) ||
       (e.statement && e.statement.toLowerCase().includes(q)) ||
       e.amount.toString().includes(q)
   );

@@ -32,7 +32,6 @@ import {
 } from '../types';
 import {
   formatCurrency,
-  exportToCSV,
   getTodayDateString,
   getDateStringFrom,
   getPaymentMethodLabel,
@@ -40,6 +39,8 @@ import {
   formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations } from '../lib/i18n';
+import { entryServiceName } from '../lib/adHoc';
+import { COUNT_TOTAL, DATE, exportToExcel, MONEY, MONEY_TOTAL, PERCENT, TEXT, TIME } from '../lib/exportExcel';
 import { commissionTotalForEntries, computeNetIncome, round2 } from '../lib/settlement';
 import { breakMinutes, isMissingClockOut, workedMinutes } from '../lib/attendance';
 import { buildAttendanceReport } from '../lib/attendanceReport';
@@ -191,51 +192,62 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
     };
   }).sort((a, b) => b.count - a.count);
 
-  // Export Excel CSV
   const handleExportExcel = () => {
+    const texts = translations[lang];
     if (activeTab === 'summary' || activeTab === 'monthly') {
-      const headers = translations[lang].csvSummaryHeaders;
-      const exportEntries = activeTab === 'monthly' ? monthEntries : filteredEntries;
-      const rows = exportEntries.map((e) => [
-        e.date,
-        e.time,
-        e.employeeName,
-        e.serviceName,
-        e.statement || '',
-        e.amount,
-        getPaymentMethodLabel(e.paymentMethod, lang),
-      ]);
-      exportToCSV(`${t('csvReportName')}_${activeTab === 'monthly' ? 'month' : dateFilter}_${today}`, headers, rows);
+      const monthly = activeTab === 'monthly';
+      exportToExcel(settings, {
+        name: t(monthly ? 'exportMonthlyName' : 'exportSummaryName'),
+        period: monthly ? { start: monthStart, end: today } : range,
+        headers: texts.exportSummaryHeaders,
+        columns: [DATE, TIME, TEXT, TEXT, TEXT, MONEY_TOTAL, TEXT],
+        rows: (monthly ? monthEntries : filteredEntries).map((e) => [
+          e.date,
+          e.time,
+          e.employeeName,
+          entryServiceName(e, lang),
+          e.statement,
+          e.amount,
+          getPaymentMethodLabel(e.paymentMethod, lang),
+        ]),
+      });
     } else if (activeTab === 'employees') {
-      const headers = translations[lang].csvEmployeesHeaders;
-      const rows = employeeReport.map((emp) => [
-        emp.name,
-        emp.entriesCount,
-        emp.revenue,
-        emp.cash,
-        emp.card,
-        emp.transfer,
-        `${emp.sharePercentage}%`,
-      ]);
-      exportToCSV(`${t('csvEmployeesName')}_${today}`, headers, rows);
+      exportToExcel(settings, {
+        name: t('exportEmployeesName'),
+        period: range,
+        headers: texts.exportEmployeesHeaders,
+        columns: [TEXT, COUNT_TOTAL, MONEY_TOTAL, MONEY_TOTAL, MONEY_TOTAL, MONEY_TOTAL, PERCENT],
+        rows: employeeReport.map((emp) => [
+          emp.name,
+          emp.entriesCount,
+          emp.revenue,
+          emp.cash,
+          emp.card,
+          emp.transfer,
+          emp.sharePercentage / 100,
+        ]),
+      });
     } else if (activeTab === 'services') {
-      const headers = translations[lang].csvServicesHeaders;
-      const rows = serviceReport.map((srv) => [
-        srv.name,
-        srv.category,
-        srv.count,
-        srv.defaultPrice,
-        srv.revenue,
-      ]);
-      exportToCSV(`${t('csvServicesName')}_${today}`, headers, rows);
+      exportToExcel(settings, {
+        name: t('exportServicesName'),
+        period: range,
+        headers: texts.exportServicesHeaders,
+        columns: [TEXT, TEXT, COUNT_TOTAL, MONEY, MONEY_TOTAL],
+        rows: serviceReport.map((srv) => [srv.name, srv.category, srv.count, srv.defaultPrice, srv.revenue]),
+      });
     } else if (activeTab === 'attendance') {
-      const rows = attendanceRows.flatMap((row) =>
-        row.records.map((r) => {
-          const missing = isMissingClockOut(r, today);
-          return [row.employeeName, r.date, r.clockIn, r.clockOut ?? '', missing ? '' : breakMinutes(r, now), missing ? '' : workedMinutes(r, now)];
-        })
-      );
-      exportToCSV(`${t('csvAttendanceName')}_${range.start}_${range.end}`, translations[lang].csvAttendanceHeaders, rows);
+      exportToExcel(settings, {
+        name: t('exportAttendanceName'),
+        period: range,
+        headers: texts.exportAttendanceHeaders,
+        columns: [TEXT, DATE, TIME, TIME, COUNT_TOTAL, COUNT_TOTAL],
+        rows: attendanceRows.flatMap((row) =>
+          row.records.map((r) => {
+            const missing = isMissingClockOut(r, today);
+            return [row.employeeName, r.date, r.clockIn, r.clockOut, missing ? null : breakMinutes(r, now), missing ? null : workedMinutes(r, now)];
+          })
+        ),
+      });
     }
   };
 
@@ -491,7 +503,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                           <span className="block truncate" title={e.employeeName}>{shortName(e.employeeName)}</span>
                         </td>
                         <td className="px-4 py-2.5 max-w-[14rem]">
-                          <span className="block truncate" title={e.serviceName}>{e.serviceName}</span>
+                          <span className="block truncate" title={entryServiceName(e, lang)}>{entryServiceName(e, lang)}</span>
                         </td>
                         <td className="px-4 py-2.5 text-slate-500 max-w-[12rem] truncate" title={e.statement || undefined}>{e.statement || '—'}</td>
                         <td className="px-4 py-2.5 font-black dir-ltr rtl:text-right whitespace-nowrap">

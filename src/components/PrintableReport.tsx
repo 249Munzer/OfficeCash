@@ -36,6 +36,7 @@ import {
 } from '../lib/formatters';
 import { commissionTotalForEntries, computeNetIncome } from '../lib/settlement';
 import { makeT } from '../lib/i18n';
+import { entryServiceName } from '../lib/adHoc';
 
 interface PrintableReportProps {
   settings: OfficeSettings;
@@ -294,7 +295,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
                   <td className="p-2 border border-slate-300 text-slate-500">{index + 1}</td>
                   <td className="p-2 border border-slate-300">{e.time}</td>
                   <td className="p-2 border border-slate-300 font-bold">{e.employeeName}</td>
-                  <td className="p-2 border border-slate-300">{e.serviceName}</td>
+                  <td className="p-2 border border-slate-300">{entryServiceName(e, lang)}</td>
                   <td className="p-2 border border-slate-300 text-slate-600">{e.statement || '—'}</td>
                   <td className="p-2 border border-slate-300 font-bold dir-ltr">{e.amount} {settings.currency}</td>
                   <td className="p-2 border border-slate-300">{getPaymentMethodLabel(e.paymentMethod, lang)}</td>
