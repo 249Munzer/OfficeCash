@@ -354,18 +354,48 @@ async function main() {
     // الخط تحت الإجمالي: خطان ذهبيان ليوم أُقفل وطابق صندوقه
     const gold = /\.7529 \.6275 \.502 rg/;
     const day = { entries: [row(1, today, '10:00', 50)], from: 'closing' };
-    const closed_ = { totalRevenue: 50, totalCash: 50, totalExpenses: 0 };
+    const closed_ = { totalRevenue: 50, totalCash: 50, totalExpenses: 0, openingCash: 0, cashExpenses: 0, expectedCash: 50 };
     for (const [id, name, difference, word, isGold] of [
       ['PRN-34', 'closing-matched', 0, 'drawerMatched', true],
       ['PRN-35', 'closing-deficit', -5, 'drawerDeficit', false],
     ]) {
       const drawn = [];
       for (const theme of ['light', 'dark']) {
-        const t = await open({ ...day, theme, closing: { ...closed_, cashDifference: difference } });
+        const t = await open({ ...day, theme, closing: { ...closed_, physicalCashDrawer: 50 + difference, cashDifference: difference } });
         const sheet = read_(await print(`${name}-${theme}`), 'ar');
         drawn.push({ word: sheet.lines.some((l) => l.includes(squash(t.totalLabel)) && l.includes(squash(t[word]))), gold: gold.test(sheet.drawing), drawing: sheet.drawing });
       }
       record(id, `${name}: the line under the total tells the drawer's state, the same in dark mode`, drawn.every((d) => d.word && d.gold === isGold) && drawn[0].drawing === drawn[1].drawing, drawn.map((d) => `${d.word}/${d.gold}`).join(' '));
+    }
+
+    // نقد 100 ومصروف نقدي 10. بعد الإقفال صار المصروف نفسه تحويلاً، فلم يعد العدّ يخص هذا اليوم
+    const rent = (paymentMethod) => [{ ...spent(1, today, 10), paymentMethod }];
+    for (const [id, name, counted, word] of [
+      ['PRN-39', 'closing-changed-matched', 90, 'drawerMatched'],
+      ['PRN-40', 'closing-changed-deficit', 85, 'drawerDeficit'],
+      ['PRN-41', 'closing-changed-surplus', 95, 'drawerSurplus'],
+    ]) {
+      const closing = { totalRevenue: 100, totalCash: 100, totalExpenses: 10, openingCash: 0, cashExpenses: 10, expectedCash: 90, physicalCashDrawer: counted, cashDifference: counted - 90 };
+      const seen = [];
+      for (const method of ['cash', 'transfer']) {
+        const t = await open({ entries: [row(1, today, '10:00', 100)], expenses: rent(method), from: 'closing', closing });
+        const sheet = read_(await print(`${name}-${method}`), 'ar');
+        const words = ['drawerMatched', 'drawerDeficit', 'drawerSurplus'].filter((w) => sheet.lines.some((l) => l.includes(squash(t.totalLabel)) && l.includes(squash(t[w]))));
+        seen.push(`${words.join()}/${gold.test(sheet.drawing)}/${await page.evaluate('document.querySelector(".oc-total-rule").dataset.rule')}`);
+      }
+      const before = `${word}/${counted === 90}/${counted === 90 ? 'matched' : 'difference'}`;
+      record(id, `${name}: a day whose cash changed after closing gets the plain line`, seen.join(' ') === `${before} /false/open`, seen.join(' '));
+    }
+
+    for (const [id, name, from, to, marks] of [
+      ['PRN-42', 'period-no-end', daysAgo(9), '', ''],
+      ['PRN-43', 'period-no-start', '', today, 'S0004 S0003 S0002 S0001 X0003 X0002 X0001'],
+      ['PRN-44', 'period-unset', '', '', ''],
+    ]) {
+      const t = await open({ ...mixed, filters: { date: 'custom', from, to } });
+      const sheet = read_(await print(name), 'ar');
+      const line = sheet.lines.find((l) => l.includes(squash(t.periodLabel))) ?? '';
+      record(id, `${name}: the sheet states the period as chosen`, line === squash(`${t.periodLabel}: ${formatPeriod(from, to, 'ar')}`) && sheet.marks === marks, `${line} ${sheet.marks}`);
     }
 
     // ===== حالات المعاينة بعرض 375 و1440 =====
@@ -413,7 +443,8 @@ async function main() {
     }
     record('PRN-08', 'preview shows a PDF from memory in the built-in viewer', urls.some((u) => u.startsWith('blob:')) && urls.some((u) => u.startsWith('chrome-extension://')), urls.map((u) => u.slice(0, 30)).join(' | '));
 
-    const saveTo = (answer) => main_(`globalThis.saveOptions = null; e.dialog.showSaveDialog = async (_w, o) => { globalThis.saveOptions = o; return ${JSON.stringify(answer)}; };`);
+    // المستخدم يتأخر في النافذة، وفي هذه المدة يسحب المتصفح التركيز من الزر المعطَّل
+    const saveTo = (answer) => main_(`globalThis.saveOptions = null; e.dialog.showSaveDialog = async (_w, o) => { globalThis.saveOptions = o; await new Promise((r) => setTimeout(r, 400)); return ${JSON.stringify(answer)}; };`);
     const status = '.print-overlay [role="status"]';
     const target = path.join(temp, 'saved.pdf');
     await saveTo({ canceled: false, filePath: target });
@@ -423,10 +454,22 @@ async function main() {
     const suggested = await main_('return globalThis.saveOptions.defaultPath;');
     record('PRN-09', 'saved PDF is the full report, under a name the main process chose', c.pages > 1 && complete(c, 120) && path.basename(suggested) === `OfficeCash-${today}.pdf`, `${c.pages} pages, ${path.basename(suggested)}`);
 
+    // المتصفح قد يسحب التركيز بعد ظهور النتيجة بقليل
+    const onSaveButton = async () => {
+      await wait(1000);
+      return page.evaluate(`document.activeElement.tagName === 'BUTTON' && document.activeElement.textContent.includes(${JSON.stringify(t.savePdfBtn)})`);
+    };
+    const focus = [await onSaveButton()];
     await saveTo({ canceled: true, filePath: '' });
     await click(t.savePdfBtn);
     await until(`document.querySelector('${status}').textContent.includes(${JSON.stringify(t.printPreviewHint)})`, 'cancel clears the message');
     record('PRN-10', 'cancelling the save dialog writes nothing', fs.readdirSync(temp).filter((f) => f.endsWith('.pdf')).length === 1);
+    focus.push(await onSaveButton());
+    await saveTo({ canceled: false, filePath: path.join(temp, 'missing', 'x.pdf') });
+    await click(t.savePdfBtn);
+    await until(`document.querySelector('${status}').textContent.includes(${JSON.stringify(t.savePdfFailed)})`, 'failed message');
+    focus.push(await onSaveButton());
+    record('PRN-45', 'focus returns to the save button after a saved, cancelled or failed PDF', focus.every(Boolean), focus.join(' '));
 
     // نافذة الحفظ مفتوحة: لا يغلق المعاينةَ شيء حتى تُعرف النتيجة
     await main_(`e.dialog.showSaveDialog = () => new Promise((r) => { globalThis.answerSave = () => r({ canceled: true, filePath: '' }); });`);
@@ -472,7 +515,7 @@ async function main() {
     app.kill();
     await wait(1500);
     const logFile = path.join(userData, 'logs', 'main.log');
-    const errors = (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '').split('\n').filter((l) => /\[ERROR\]/.test(l));
+    const errors = (fs.existsSync(logFile) ? fs.readFileSync(logFile, 'utf8') : '').split('\n').filter((l) => /\[ERROR\]/.test(l) && !l.includes(path.join(temp, 'missing')));
     record('PRN-99', 'no unexpected errors in main.log', errors.length === 0, errors.slice(0, 3).join(' | '));
     try {
       fs.rmSync(temp, { recursive: true, force: true });
