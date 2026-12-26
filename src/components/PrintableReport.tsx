@@ -255,27 +255,27 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
           {title}
         </div>
 
-        {/* KPI Financial Totals Grid */}
-        <div className="grid grid-cols-4 gap-3 mb-6 text-xs text-center">
-          <div className="p-3 bg-slate-50 border rounded-lg">
+        {/* KPI Financial Totals: صف واحد بأربع بطاقات أو خمس، والمبالغ على خط واحد ولو التف عنوان */}
+        <div className="grid grid-flow-col auto-cols-fr gap-2 mb-6 text-xs text-center">
+          <div className="flex flex-col justify-between px-1 py-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('totalRevenue')}</span>
             <strong className="text-sm dir-ltr">{money(totalRevenue)}</strong>
           </div>
-          <div className="p-3 bg-slate-50 border rounded-lg">
+          <div className="flex flex-col justify-between px-1 py-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('cashCollections')}</span>
             <strong className="text-sm dir-ltr">{money(totalCash)}</strong>
           </div>
-          <div className="p-3 bg-slate-50 border rounded-lg">
+          <div className="flex flex-col justify-between px-1 py-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('cardAndTransfer')}</span>
             <strong className="text-sm dir-ltr">{money(totalCard + totalTransfer)}</strong>
           </div>
           {employeeCommission > 0 && (
-            <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
+            <div className="flex flex-col justify-between px-1 py-3 bg-orange-50 border border-orange-200 rounded-lg">
               <span className="block text-orange-700 font-bold mb-1">{t('employeeCommission')}</span>
               <strong className="text-sm dir-ltr">{money(employeeCommission)}</strong>
             </div>
           )}
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
+          <div className="flex flex-col justify-between px-1 py-3 bg-blue-50 border border-blue-200 rounded-lg">
             <span className="block text-blue-800 font-bold mb-1">{t('netPeriod')}</span>
             <strong className="text-sm dir-ltr">{money(netIncome)}</strong>
           </div>

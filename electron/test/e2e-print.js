@@ -110,14 +110,14 @@ function layout({ glyphs }, index, count, language) {
 }
 
 /** ما يجب أن يتحقق في أي ملف مطبوع */
-function check(buffer, entries, expenses, { language = 'ar', dates = 0 } = {}) {
+function check(buffer, entries, expenses, { language = 'ar', dates = 0, cards = 4 } = {}) {
   const read = pdfPages(buffer);
   const pages = read.map((p) => p.text);
   const all = pages.join('\n');
   const total = `${entries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-US')} QAR`;
   const sheets = read.map((p, i) => layout(p, i, read.length, language));
   const lines = sheets.flatMap((s) => s.text);
-  // 4 بطاقات، ثم مبلغ لكل حركة، والإجمالي. عمود خرج عن الورقة ينقص العدد
+  // البطاقات، ثم مبلغ لكل حركة، والإجمالي. عمود خرج عن الورقة ينقص العدد
   const amounts = lines.reduce((sum, l) => sum + count(l, 'QAR'), 0);
   const wholeAmounts = lines.reduce((sum, l) => sum + (l.match(/\d,\d{3}(\.\d+)? QAR|(?<![\d,.])\d{1,3}(\.\d+)? QAR/g) ?? []).length, 0);
   const once = (marks) => marks.filter((m) => count(all, m) !== 1);
@@ -131,7 +131,13 @@ function check(buffer, entries, expenses, { language = 'ar', dates = 0 } = {}) {
     headerOnEachPage: withRows.every((p) => p.includes('#')),
     // صف الإجمالي مرة واحدة، غير بطاقات الملخص: الإجمالي والنقد، والصافي إن لم توجد مصروفات
     totals: entries.length ? lines.reduce((sum, l) => sum + count(l, total), 0) - (expenses.length ? 2 : 3) : 1,
-    lostAmounts: 4 + entries.length + 1 + expenses.length - amounts,
+    lostAmounts: cards + entries.length + 1 + expenses.length - amounts,
+    // مبالغ البطاقات كلها في صف واحد، وبين كل مبلغين حدّا البطاقتين والفجوة
+    cardsInRow: visualLines(read[0].glyphs).some((l) => {
+      if (count(l.text, 'QAR') !== cards) return false;
+      const ends = l.glyphs.flatMap((g, i) => (g.char === 'R' && l.glyphs[i - 1]?.char === 'A' ? [i] : []));
+      return ends.slice(0, -1).every((i) => l.glyphs[i + 1].x - l.glyphs[i].x > 14);
+    }),
     brokenAmounts: amounts - wholeAmounts,
     dates: lines.reduce((sum, l) => sum + (l.match(/\d{4}-\d{2}-\d{2}/g) ?? []).length, 0) - dates,
     badPages: sheets.map((s, i) => (s.numbered && s.clear && s.inside ? '' : `${i + 1}:${s.numbered}/${s.clear}/${s.inside}`)).filter(Boolean).join(','),
@@ -139,7 +145,7 @@ function check(buffer, entries, expenses, { language = 'ar', dates = 0 } = {}) {
     screenText: ['Excel', 'P2P'].filter((m) => all.includes(m)),
   };
 }
-const complete = (c, n) => c.rows === n && c.rowsOnce && c.splitRows === 0 && c.headerOnEachPage && c.totals === 1 && c.lostAmounts === 0 && c.brokenAmounts === 0 && c.dates === 0 && c.badPages === '' && c.signaturePages === `${c.pages}x2` && c.screenText.length === 0;
+const complete = (c, n) => c.rows === n && c.rowsOnce && c.splitRows === 0 && c.headerOnEachPage && c.totals === 1 && c.lostAmounts === 0 && c.cardsInRow && c.brokenAmounts === 0 && c.dates === 0 && c.badPages === '' && c.signaturePages === `${c.pages}x2` && c.screenText.length === 0;
 
 async function main() {
   const translations = loadTranslations();
@@ -228,6 +234,16 @@ async function main() {
       const w = check(await print(`week-${language}`), week.entries, week.expenses, { language, dates: 69 });
       record(id, `week-${language}: every row carries its date`, w.pages > 1 && complete(w, 60), JSON.stringify(w));
     }
+
+    // مستحقات الموظفين بطاقة خامسة، بمبالغ من سبع خانات
+    await api(`replaceEmployees(${JSON.stringify([{ id: 'emp-a', name: 'أحمد', username: 'ahmad', passwordPin: '1234', color: '#c0a080', isActive: true, createdAt: today }])})`);
+    const large = { entries: makeEntries(4).map((e, i) => ({ ...e, amount: 1234567.89, paymentMethod: i % 2 ? 'card' : 'cash' })), expenses: makeExpenses(2) };
+    for (const [id, language] of [['PRN-18', 'ar'], ['PRN-19', 'en']]) {
+      await open({ ...large, language });
+      const five = check(await print(`five-cards-${language}`), large.entries, large.expenses, { language, cards: 5 });
+      record(id, `five-cards-${language}: one balanced row`, five.cardsInRow && five.lostAmounts === 0 && five.brokenAmounts === 0 && five.badPages === '', JSON.stringify(five));
+    }
+    await api('replaceEmployees([])');
 
     await open({ entries: makeEntries(3), language: 'en' });
     c = check(await print('short-en'), makeEntries(3), [], { language: 'en' });

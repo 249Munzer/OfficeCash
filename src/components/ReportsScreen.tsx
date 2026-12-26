@@ -45,6 +45,7 @@ import { commissionTotalForEntries, computeNetIncome, round2 } from '../lib/sett
 import { breakMinutes, isMissingClockOut, workedMinutes } from '../lib/attendance';
 import { buildAttendanceReport } from '../lib/attendanceReport';
 import { isSalarySettlement } from '../lib/salary';
+import { groupEntries, latestEntry } from '../lib/reportGroups';
 import { AttendanceReport } from './AttendanceReport';
 
 interface ReportsScreenProps {
@@ -157,8 +158,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   const netIncome = computeNetIncome(totalRevenue, totalExpenses, employeeCommission);
 
   // Employee breakdown
-  const employeeReport = employees.map((emp) => {
-    const empEntries = filteredEntries.filter((e) => e.employeeId === emp.id);
+  const employeeReport = groupEntries(filteredEntries, employees, 'employeeId').map(({ id, record, entries: empEntries }) => {
     const revenue = empEntries.reduce((sum, e) => sum + e.amount, 0);
     const cash = empEntries
       .filter((e) => e.paymentMethod === 'cash')
@@ -171,7 +171,9 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
       .reduce((sum, e) => sum + e.amount, 0);
 
     return {
-      ...emp,
+      id,
+      name: record ? record.name : latestEntry(empEntries).employeeName,
+      color: record?.color ?? 'var(--color-slate-400)',
       entriesCount: empEntries.length,
       revenue,
       cash,
@@ -182,15 +184,15 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
   }).sort((a, b) => b.revenue - a.revenue);
 
   // Service breakdown
-  const serviceReport = services.map((srv) => {
-    const srvEntries = filteredEntries.filter((e) => e.serviceId === srv.id);
-    const revenue = srvEntries.reduce((sum, e) => sum + e.amount, 0);
-    return {
-      ...srv,
-      count: srvEntries.length,
-      revenue,
-    };
-  }).sort((a, b) => b.count - a.count);
+  const serviceReport = groupEntries(filteredEntries, services, 'serviceId').map(({ id, record, entries: srvEntries }) => ({
+    id,
+    name: record ? record.name : entryServiceName(latestEntry(srvEntries), lang),
+    // معاملة بلا خدمة أو خدمة محذوفة: لا قسم لها ولا سعر
+    category: record ? record.category : null,
+    defaultPrice: record ? record.defaultPrice : null,
+    count: srvEntries.length,
+    revenue: srvEntries.reduce((sum, e) => sum + e.amount, 0),
+  })).sort((a, b) => b.count - a.count);
 
   const handleExportExcel = () => {
     const texts = translations[lang];
@@ -524,50 +526,54 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
               <h3 className="text-sm font-bold text-slate-900">
                 {t('employeeBreakdownTitle')}
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-3">{t('thEmployeeName')}</th>
-                      <th className="px-4 py-3">{t('thEntriesCount')}</th>
-                      <th className="px-4 py-3">{t('thTotalRevenue')}</th>
-                      <th className="px-4 py-3">{t('cash')}</th>
-                      <th className="px-4 py-3">{t('card')}</th>
-                      <th className="px-4 py-3">{t('transfer')}</th>
-                      <th className="px-4 py-3">{t('thContribution')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {employeeReport.map((emp) => (
-                      <tr key={emp.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-bold flex items-center gap-2">
-                          <span
-                            className="w-3 h-3 rounded-full"
-                            style={{ backgroundColor: emp.color }}
-                          ></span>
-                          <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
-                        </td>
-                        <td className="px-4 py-3 font-semibold">{t('entriesCountUnit', { count: emp.entriesCount })}</td>
-                        <td className="px-4 py-3 font-black text-slate-900 dir-ltr rtl:text-right">
-                          {formatCurrency(emp.revenue, settings.currency, lang)}
-                        </td>
-                        <td className="px-4 py-3 text-emerald-700 font-bold dir-ltr rtl:text-right">
-                          {formatCurrency(emp.cash, settings.currency, lang)}
-                        </td>
-                        <td className="px-4 py-3 text-blue-700 font-bold dir-ltr rtl:text-right">
-                          {formatCurrency(emp.card, settings.currency, lang)}
-                        </td>
-                        <td className="px-4 py-3 text-slate-700 font-bold dir-ltr rtl:text-right">
-                          {formatCurrency(emp.transfer, settings.currency, lang)}
-                        </td>
-                        <td className="px-4 py-3 font-bold text-slate-700">
-                          {emp.sharePercentage}%
-                        </td>
+              {employeeReport.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-500">{t('reportEmployeesEmpty')}</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start text-xs">
+                    <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-3">{t('thEmployeeName')}</th>
+                        <th className="px-4 py-3">{t('thEntriesCount')}</th>
+                        <th className="px-4 py-3">{t('thTotalRevenue')}</th>
+                        <th className="px-4 py-3">{t('cash')}</th>
+                        <th className="px-4 py-3">{t('card')}</th>
+                        <th className="px-4 py-3">{t('transfer')}</th>
+                        <th className="px-4 py-3">{t('thContribution')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {employeeReport.map((emp) => (
+                        <tr key={emp.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 font-bold flex items-center gap-2">
+                            <span
+                              className="w-3 h-3 rounded-full"
+                              style={{ backgroundColor: emp.color }}
+                            ></span>
+                            <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
+                          </td>
+                          <td className="px-4 py-3 font-semibold">{t('entriesCountUnit', { count: emp.entriesCount })}</td>
+                          <td className="px-4 py-3 font-black text-slate-900 dir-ltr rtl:text-right">
+                            {formatCurrency(emp.revenue, settings.currency, lang)}
+                          </td>
+                          <td className="px-4 py-3 text-emerald-700 font-bold dir-ltr rtl:text-right">
+                            {formatCurrency(emp.cash, settings.currency, lang)}
+                          </td>
+                          <td className="px-4 py-3 text-blue-700 font-bold dir-ltr rtl:text-right">
+                            {formatCurrency(emp.card, settings.currency, lang)}
+                          </td>
+                          <td className="px-4 py-3 text-slate-700 font-bold dir-ltr rtl:text-right">
+                            {formatCurrency(emp.transfer, settings.currency, lang)}
+                          </td>
+                          <td className="px-4 py-3 font-bold text-slate-700">
+                            {emp.sharePercentage}%
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 
@@ -577,36 +583,40 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
               <h3 className="text-sm font-bold text-slate-900">
                 {t('servicesBreakdownTitle')}
               </h3>
-              <div className="overflow-x-auto">
-                <table className="w-full text-start text-xs">
-                  <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
-                    <tr>
-                      <th className="px-4 py-3">{t('thServiceName')}</th>
-                      <th className="px-4 py-3">{t('thDepartment')}</th>
-                      <th className="px-4 py-3">{t('thDefaultPrice')}</th>
-                      <th className="px-4 py-3">{t('thUsageCount')}</th>
-                      <th className="px-4 py-3">{t('thServiceIncome')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {serviceReport.map((srv) => (
-                      <tr key={srv.id} className="hover:bg-slate-50">
-                        <td className="px-4 py-3 font-bold max-w-[16rem]">
-                          <span className="block truncate" title={srv.name}>{srv.name}</span>
-                        </td>
-                        <td className="px-4 py-3 text-slate-500">{srv.category || t('serviceNoCategory')}</td>
-                        <td className="px-4 py-3 dir-ltr rtl:text-right">
-                          {formatCurrency(srv.defaultPrice, settings.currency, lang)}
-                        </td>
-                        <td className="px-4 py-3 font-bold text-slate-800">{t('timesUnit', { count: srv.count })}</td>
-                        <td className="px-4 py-3 font-black text-emerald-800 dir-ltr rtl:text-right">
-                          {formatCurrency(srv.revenue, settings.currency, lang)}
-                        </td>
+              {serviceReport.length === 0 ? (
+                <p className="py-10 text-center text-sm text-slate-500">{t('reportServicesEmpty')}</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-start text-xs">
+                    <thead className="bg-slate-50 text-slate-500 font-bold border-b border-slate-200">
+                      <tr>
+                        <th className="px-4 py-3">{t('thServiceName')}</th>
+                        <th className="px-4 py-3">{t('thDepartment')}</th>
+                        <th className="px-4 py-3">{t('thDefaultPrice')}</th>
+                        <th className="px-4 py-3">{t('thUsageCount')}</th>
+                        <th className="px-4 py-3">{t('thServiceIncome')}</th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {serviceReport.map((srv) => (
+                        <tr key={srv.id} className="hover:bg-slate-50">
+                          <td className="px-4 py-3 font-bold max-w-[16rem]">
+                            <span className="block truncate" title={srv.name}>{srv.name}</span>
+                          </td>
+                          <td className="px-4 py-3 text-slate-500">{srv.category === null ? '—' : srv.category || t('serviceNoCategory')}</td>
+                          <td className="px-4 py-3 dir-ltr rtl:text-right">
+                            {srv.defaultPrice === null ? '—' : formatCurrency(srv.defaultPrice, settings.currency, lang)}
+                          </td>
+                          <td className="px-4 py-3 font-bold text-slate-800">{t('timesUnit', { count: srv.count })}</td>
+                          <td className="px-4 py-3 font-black text-emerald-800 dir-ltr rtl:text-right">
+                            {formatCurrency(srv.revenue, settings.currency, lang)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
           )}
 

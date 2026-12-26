@@ -135,13 +135,76 @@ describe.each(['ar', 'en'] as const)('Excel export (%s)', (lang) => {
     fireEvent.click(screen.getByText(t.tabServices));
     x = await file();
     expect(x.row(4).slice(3).every((h) => String(h).endsWith(`(${settings.currency})`))).toBe(true);
-    expect(x.row(5)).toEqual(['New visa تأشيرة', 'تأشيرات', 1, 200, 1250.5]);
+    expect(x.row(5)).toEqual([t.feUntitledService, null, 2, null, 150]);
+    expect(x.row(6)).toEqual(['New visa تأشيرة', 'تأشيرات', 1, 200, 1250.5]);
     // السعر الافتراضي لا يُجمع
-    expect(x.row(7).slice(2)).toEqual([1, null, 1250.5]);
+    expect(x.row(8).slice(2)).toEqual([3, null, 1400.5]);
 
     fireEvent.click(screen.getByRole('button', { name: t.tabAttendance }));
     x = await file();
     expect(x.row(5)).toEqual(['أحمد', serial(today), expect.closeTo(8 / 24, 8), expect.closeTo(16 / 24, 8), 30, 450]);
     expect(x.row(7).slice(4)).toEqual([30, 450]);
+  });
+
+  describe('totals cover every entry of the period', () => {
+    const revenue = (list: FinancialEntry[]) => list.reduce((sum, e) => sum + e.amount, 0);
+    const screenRows = () => [...screen.getByRole('table').querySelectorAll('tbody tr')].map((tr) => [...tr.querySelectorAll('td')].map((td) => td.textContent));
+    const adHoc = entry({ serviceId: 'ad-hoc', serviceName: 'New ad-hoc transaction', amount: 100 });
+
+    it('lists ad-hoc entries when the office has no services', async () => {
+      const list = [adHoc, entry({ serviceId: 'ad-hoc', serviceName: 'معاملة مستحدثة', amount: 50 })];
+      reports({ services: [], entries: list });
+      fireEvent.click(screen.getByText(t.tabServices));
+      expect(screenRows()).toEqual([[t.feUntitledService, '—', '—', t.timesUnit.replace('{count}', '2'), `150 ${settings.currency}`]]);
+      const x = await file();
+      expect(x.row(5)).toEqual([t.feUntitledService, null, 2, null, 150]);
+      expect([x.cell('C7').value, x.cell('E7').value]).toEqual([2, revenue(list)]);
+    });
+
+    it('keeps deleted services apart, even when they share a name with a current one', async () => {
+      const list = [
+        entry({ amount: 10 }),
+        // خدمة محذوفة بنفس اسم الخدمة الحالية، وأخرى تغيّر اسمها قبل حذفها
+        entry({ serviceId: 'gone-1', amount: 20 }),
+        entry({ serviceId: 'gone-2', serviceName: 'الاسم الأخير', amount: 30, date: today }),
+        entry({ serviceId: 'gone-2', serviceName: 'الاسم القديم', amount: 40, date: yesterday }),
+        adHoc,
+      ];
+      reports({ entries: list });
+      fireEvent.click(screen.getByText(t.last7Days));
+      fireEvent.click(screen.getByText(t.tabServices));
+      expect(screenRows()).toHaveLength(4);
+      const x = await file();
+      const rows = [5, 6, 7, 8].map((n) => x.row(n));
+      expect(rows).toContainEqual(['New visa تأشيرة', 'تأشيرات', 1, 200, 10]);
+      expect(rows).toContainEqual(['New visa تأشيرة', null, 1, null, 20]);
+      expect(rows).toContainEqual(['الاسم الأخير', null, 2, null, 70]);
+      expect(rows).toContainEqual([t.feUntitledService, null, 1, null, 100]);
+      expect([x.cell('C10').value, x.cell('E10').value]).toEqual([5, revenue(list)]);
+    });
+
+    it('lists deleted employees by their saved name', async () => {
+      const list = [entry({ amount: 300 }), entry({ employeeId: 'gone', employeeName: 'سالم', amount: 100, paymentMethod: 'card' }), entry({ employeeId: 'gone-2', employeeName: 'أحمد', amount: 100 })];
+      reports({ entries: list });
+      fireEvent.click(screen.getByText(t.tabEmployees));
+      expect(screenRows().map((r) => r[0])).toEqual(['أحمد', 'سالم', 'أحمد']);
+      const x = await file();
+      expect(x.row(5)).toEqual(['أحمد', 1, 300, 300, 0, 0, 0.6]);
+      expect(x.row(6)).toEqual(['سالم', 1, 100, 0, 100, 0, 0.2]);
+      expect([x.cell('B9').value, x.cell('C9').value]).toEqual([3, revenue(list)]);
+    });
+
+    it('shows the empty message only without entries and without records', () => {
+      const { unmount } = reports({ services: [], employees: [], entries: [] });
+      fireEvent.click(screen.getByText(t.tabServices));
+      expect(screen.getByText(t.reportServicesEmpty)).toBeTruthy();
+      fireEvent.click(screen.getByText(t.tabEmployees));
+      expect(screen.getByText(t.reportEmployeesEmpty)).toBeTruthy();
+      unmount();
+      reports({ entries: [] });
+      fireEvent.click(screen.getByText(t.tabServices));
+      expect(screenRows()).toHaveLength(1);
+      expect(screen.queryByText(t.reportServicesEmpty)).toBeNull();
+    });
   });
 });
