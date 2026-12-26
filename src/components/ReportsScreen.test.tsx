@@ -154,6 +154,15 @@ describe('ReportsScreen', () => {
     expect(ids).toContain('month-card');
     expect(ids).not.toContain('prev-cash');
   });
+
+  it('tells the printed report whether it covers more than one day', () => {
+    const { todayEntry, expenses } = buildFixtures();
+    const onPrintReport = renderReports([todayEntry], expenses);
+    fireEvent.click(screen.getByText(ar.printReport));
+    fireEvent.click(screen.getByText(ar.last7Days));
+    fireEvent.click(screen.getByText(ar.printReport));
+    expect(onPrintReport.mock.calls.map((call) => call[4])).toEqual([false, true]);
+  });
 });
 
 describe('ReportsScreen — attendance and salaries', () => {

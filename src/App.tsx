@@ -427,6 +427,7 @@ function AppContent() {
     title: string;
     entries: FinancialEntry[];
     expenses?: Expense[];
+    multiDay?: boolean;
   } | null>(null);
 
   const today = getTodayDateString();
@@ -680,11 +681,12 @@ function AppContent() {
               settlements={settlements}
               settings={settings}
               onUpdateAttendance={updateAttendance}
-              onPrintReport={(_reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) =>
+              onPrintReport={(_reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string, multiDay: boolean) =>
                 setPrintableData({
                   title: t('financialReportTitle', { title }),
                   entries: filteredEntries,
                   expenses: filteredExpenses,
+                  multiDay,
                 })
               }
             />
@@ -791,6 +793,7 @@ function AppContent() {
             title={printableData.title}
             entries={printableData.entries}
             expenses={printableData.expenses}
+            multiDay={printableData.multiDay}
             onClosePrint={() => setPrintableData(null)}
               employees={employees}
               settlements={settlements}

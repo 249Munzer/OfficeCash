@@ -56,7 +56,7 @@ interface ReportsScreenProps {
   settlements: Settlement[];
   settings: OfficeSettings;
   onUpdateAttendance: (record: AttendanceRecord) => void;
-  onPrintReport: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) => void;
+  onPrintReport: (reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string, multiDay: boolean) => void;
 }
 
 export const ReportsScreen: React.FC<ReportsScreenProps> = ({
@@ -253,9 +253,9 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
 
   const handlePrint = () => {
     if (activeTab === 'monthly') {
-      onPrintReport(activeTab, monthEntries, monthExpenses, `${range.label} · ${monthStart} → ${today}`);
+      onPrintReport(activeTab, monthEntries, monthExpenses, `${range.label} · ${monthStart} → ${today}`, monthStart !== today);
     } else {
-      onPrintReport(activeTab, filteredEntries, filteredExpenses, range.label);
+      onPrintReport(activeTab, filteredEntries, filteredExpenses, range.label, range.start !== range.end);
     }
   };
 

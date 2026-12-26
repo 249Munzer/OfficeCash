@@ -540,6 +540,11 @@ html.dark .print-paper .border-orange-200 { border-color: var(--color-orange-200
   @page {
     size: A4 portrait;
     margin: 12mm;
+    /* The report sets the page number text, in its own language. */
+    @bottom-center {
+      font: 500 13px 'Tajawal', sans-serif;
+      color: #5e574c;
+    }
   }
 }
 

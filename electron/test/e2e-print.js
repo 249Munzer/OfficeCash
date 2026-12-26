@@ -65,24 +65,61 @@ async function connect(port, match) {
 }
 
 const now = new Date();
-const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+const daysAgo = (n) => new Date(now.getFullYear(), now.getMonth(), now.getDate() - n).toLocaleDateString('en-CA');
+const today = daysAgo(0);
 const num = (i) => String(i).padStart(4, '0');
 // البيان طويل ليلتف على أكثر من سطر: S في أوله وE في آخره يكشفان الصف المقسوم بين صفحتين
-const makeEntries = (n) =>
+const makeEntries = (n, days = 1) =>
   Array.from({ length: n }, (_, i) => ({
-    id: `p-${i}`, date: today, time: '10:00', employeeId: 'emp-a', employeeName: 'أحمد', serviceId: 'srv-1', serviceName: 'تجديد إقامة',
+    id: `p-${i}`, date: daysAgo(i % days), time: '10:00', employeeId: 'emp-a', employeeName: 'أحمد', serviceId: 'srv-1', serviceName: 'تجديد إقامة',
     statement: `S${num(i + 1)} renewal request with a long description E${num(i + 1)}`, amount: 1000 + i, paymentMethod: 'cash', createdAt: now.toISOString(),
   }));
-const makeExpenses = (n) =>
-  Array.from({ length: n }, (_, i) => ({ id: `x-${i}`, date: today, time: '11:00', category: 'فواتير', statement: `X${num(i + 1)}`, amount: 1, createdAt: now.toISOString() }));
+const makeExpenses = (n, days = 1) =>
+  Array.from({ length: n }, (_, i) => ({ id: `x-${i}`, date: daysAgo(i % days), time: '11:00', category: 'فواتير', statement: `X${num(i + 1)}`, amount: 1500, createdAt: now.toISOString() }));
 
 const count = (text, needle) => text.split(needle).length - 1;
 
+const MM = 72 / 25.4;
+const MARGIN = 12 * MM;
+
+/** أسطر الصفحة كما تُرى: الحروف على الارتفاع نفسه، من اليسار إلى اليمين */
+function visualLines(glyphs) {
+  const lines = new Map();
+  for (const g of glyphs) {
+    const key = [...lines.keys()].find((y) => Math.abs(y - g.y) < 1) ?? g.y;
+    lines.set(key, [...(lines.get(key) ?? []), g]);
+  }
+  return [...lines].sort(([a], [b]) => a - b).map(([y, line]) => ({ y, glyphs: line.sort((a, b) => a.x - b.x), text: line.map((g) => g.char).join('') }));
+}
+
+/** الصفحة على الورقة: رقمها في الهامش السفلي، ولا شيء خارج عرض A4 */
+function layout({ glyphs }, index, count, language) {
+  const bottom = 297 * MM - MARGIN;
+  const lines = visualLines(glyphs);
+  const footer = lines.filter((l) => l.y > bottom);
+  const body = lines.filter((l) => l.y <= bottom);
+  // العربي يُقرأ من اليمين. الحروف تأتي بأشكالها المتصلة فنعيدها إلى أصلها
+  const flip = (s) => [...s].reverse().join('');
+  const read = (l) => (language === 'en' ? l.text : flip(l.text).replace(/\d+/g, flip)).normalize('NFKC').replace(/\s/g, '');
+  return {
+    numbered: footer.length === 1 && read(footer[0]) === (language === 'en' ? `Page${index + 1}of${count}` : `صفحة${index + 1}من${count}`),
+    clear: footer.length === 1 && footer[0].y - Math.max(...body.map((l) => l.y)) > 12,
+    inside: glyphs.every((g) => g.x >= MARGIN - 1 && g.x <= 210 * MM - MARGIN + 1),
+    text: body.map((l) => l.text),
+  };
+}
+
 /** ما يجب أن يتحقق في أي ملف مطبوع */
-function check(buffer, entries, expenses) {
-  const pages = pdfPages(buffer).map((p) => p.text);
+function check(buffer, entries, expenses, { language = 'ar', dates = 0 } = {}) {
+  const read = pdfPages(buffer);
+  const pages = read.map((p) => p.text);
   const all = pages.join('\n');
-  const total = `${entries.reduce((s, e) => s + e.amount, 0)}`;
+  const total = `${entries.reduce((s, e) => s + e.amount, 0).toLocaleString('en-US')} QAR`;
+  const sheets = read.map((p, i) => layout(p, i, read.length, language));
+  const lines = sheets.flatMap((s) => s.text);
+  // 4 بطاقات، ثم مبلغ لكل حركة، والإجمالي. عمود خرج عن الورقة ينقص العدد
+  const amounts = lines.reduce((sum, l) => sum + count(l, 'QAR'), 0);
+  const wholeAmounts = lines.reduce((sum, l) => sum + (l.match(/\d,\d{3}(\.\d+)? QAR|(?<![\d,.])\d{1,3}(\.\d+)? QAR/g) ?? []).length, 0);
   const once = (marks) => marks.filter((m) => count(all, m) !== 1);
   const marks = entries.map((_, i) => num(i + 1));
   const withRows = pages.filter((p) => /S\d{4}/.test(p));
@@ -92,13 +129,17 @@ function check(buffer, entries, expenses) {
     rowsOnce: once(marks.map((m) => `S${m}`)).length === 0 && once(expenses.map((_, i) => `X${num(i + 1)}`)).length === 0,
     splitRows: marks.filter((m) => pages.some((p) => p.includes(`S${m}`) !== p.includes(`E${m}`))).length,
     headerOnEachPage: withRows.every((p) => p.includes('#')),
-    // المبلغ في صف الإجمالي يُكتب بلا فواصل، بخلاف بطاقات الملخص
-    totals: entries.length ? count(all, total) : 1,
+    // صف الإجمالي مرة واحدة، غير بطاقات الملخص: الإجمالي والنقد، والصافي إن لم توجد مصروفات
+    totals: entries.length ? lines.reduce((sum, l) => sum + count(l, total), 0) - (expenses.length ? 2 : 3) : 1,
+    lostAmounts: 4 + entries.length + 1 + expenses.length - amounts,
+    brokenAmounts: amounts - wholeAmounts,
+    dates: lines.reduce((sum, l) => sum + (l.match(/\d{4}-\d{2}-\d{2}/g) ?? []).length, 0) - dates,
+    badPages: sheets.map((s, i) => (s.numbered && s.clear && s.inside ? '' : `${i + 1}:${s.numbered}/${s.clear}/${s.inside}`)).filter(Boolean).join(','),
     signaturePages: pages.map((p, i) => (count(p, '............................') ? `${i + 1}x${count(p, '............................')}` : '')).filter(Boolean).join(','),
     screenText: ['Excel', 'P2P'].filter((m) => all.includes(m)),
   };
 }
-const complete = (c, n) => c.rows === n && c.rowsOnce && c.splitRows === 0 && c.headerOnEachPage && c.totals === 1 && c.signaturePages === `${c.pages}x2` && c.screenText.length === 0;
+const complete = (c, n) => c.rows === n && c.rowsOnce && c.splitRows === 0 && c.headerOnEachPage && c.totals === 1 && c.lostAmounts === 0 && c.brokenAmounts === 0 && c.dates === 0 && c.badPages === '' && c.signaturePages === `${c.pages}x2` && c.screenText.length === 0;
 
 async function main() {
   const translations = loadTranslations();
@@ -131,7 +172,7 @@ async function main() {
     await api(`authCreateOffice(${JSON.stringify({ officeName: 'مكتب الاختبار', adminPasswordPin: '4826', networkSyncCode: 'P2P-E2EA-CODE', currency: 'QAR', theme: 'light', language: 'ar', autoLockClosedDays: false, securityQuestions: [] })})`);
 
     /** يجهّز البيانات ويفتح التقرير من الشاشة المطلوبة */
-    const open = async ({ entries, expenses = [], language = 'ar', theme = 'light', from = 'transactions' }) => {
+    const open = async ({ entries, expenses = [], language = 'ar', theme = 'light', from = 'transactions', range }) => {
       const t = translations[language];
       await api(`replaceEntries(${JSON.stringify(entries)})`);
       await api(`replaceExpenses(${JSON.stringify(expenses)})`);
@@ -142,6 +183,7 @@ async function main() {
       await until('!window.__old && !!document.querySelector("aside")', 'app shell');
       const [nav, button] = { transactions: [t.navTransactions, t.printLog], reports: [t.navReports, t.printReport], closing: [t.navDayClosing, t.printClosingReport] }[from];
       await click(nav, 'document.querySelector("aside")');
+      if (range) await click(t[range], 'document.querySelector("main")');
       await click(button, 'document.querySelector("main")');
       await until('!!document.querySelector(".print-paper")', 'report');
       // إعادة التحميل أثناء توليد المعاينة تُفشل الطباعة الجارية، فننتظر اكتمالها
@@ -167,7 +209,7 @@ async function main() {
       await open(options);
       const buffer = await print(name);
       drawings[name] = pdfPages(buffer).map((p) => p.drawing).join('\n');
-      const c = check(buffer, long.entries, long.expenses);
+      const c = check(buffer, long.entries, long.expenses, options);
       record(id, `${name}: every row, one total, one signature, nothing from the screen`, c.pages > 1 && complete(c, 120), JSON.stringify(c));
     }
 
@@ -176,6 +218,20 @@ async function main() {
     await open({ entries: makeEntries(3) });
     let c = check(await print('short-ar'), makeEntries(3), []);
     record('PRN-06', 'short report stays on one page', c.pages === 1 && complete(c, 3), JSON.stringify(c));
+
+    // تقرير عدة أيام: عمود التاريخ في الجدولين، بلا خروج عن عرض الورقة
+    const wide = { employeeName: 'عبدالرحمن بن عبدالعزيز القحطاني', serviceName: 'تجديد إقامة عامل منزلي مع نقل كفالة', paymentMethod: 'transfer' };
+    const link = 'https://portal.example.com/requests/'.padEnd(110, '0123456789');
+    const week = { entries: makeEntries(60, 7).map((e, i) => ({ ...e, ...wide, amount: 1234567.25 + i, statement: i ? e.statement : `S0001 ${link} E0001` })), expenses: makeExpenses(9, 7), from: 'reports', range: 'last7Days' };
+    for (const [id, language] of [['PRN-15', 'ar'], ['PRN-16', 'en']]) {
+      await open({ ...week, language });
+      const w = check(await print(`week-${language}`), week.entries, week.expenses, { language, dates: 69 });
+      record(id, `week-${language}: every row carries its date`, w.pages > 1 && complete(w, 60), JSON.stringify(w));
+    }
+
+    await open({ entries: makeEntries(3), language: 'en' });
+    c = check(await print('short-en'), makeEntries(3), [], { language: 'en' });
+    record('PRN-17', 'short English report stays on one page', c.pages === 1 && complete(c, 3), JSON.stringify(c));
 
     await open({ entries: [] });
     c = check(await print('empty-ar'), [], []);

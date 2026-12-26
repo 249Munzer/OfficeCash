@@ -15,6 +15,7 @@
  * @param {string} props.title - عنوان التقرير
  * @param {FinancialEntry[]} props.entries - الحركات
  * @param {Expense[]} [props.expenses] - المصروفات (اختياري)
+ * @param {boolean} [props.multiDay] - التقرير يغطي أكثر من يوم، فيظهر تاريخ كل حركة
  * @param {string} [props.reportDate] - تاريخ التقرير (افتراضي: اليوم)
  * @param {Function} props.onClosePrint - إغلاق المعاينة
  */
@@ -45,6 +46,7 @@ interface PrintableReportProps {
   expenses?: Expense[];
   employees: Employee[];
   settlements: Settlement[];
+  multiDay?: boolean;
   reportDate?: string;
   onClosePrint: () => void;
 }
@@ -58,6 +60,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
     expenses = [],
     employees = [],
     settlements,
+    multiDay = false,
     reportDate = getTodayDateString(),
   }] = useState(report);
   const totalRevenue = entries.reduce((sum, e) => sum + e.amount, 0);
@@ -77,6 +80,9 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
 
   const t = makeT(settings.language);
   const lang = settings.language ?? 'ar';
+  // المبلغ وعملته معزولان عن اتجاه الصفحة، ولا يفترقان على سطرين
+  const money = (amount: number) => <bdi className="whitespace-nowrap">{formatCurrency(amount, settings.currency, lang)}</bdi>;
+  const pageNumber = t('pageNumber').replace('{page}', '" counter(page) "').replace('{pages}', '" counter(pages) "');
 
   const desktop = window.electronAPI?.reportPdf ? window.electronAPI : null;
   const [pdfUrl, setPdfUrl] = useState('');
@@ -215,6 +221,9 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
         </div>
       )}
 
+      {/* ترقيم الصفحات في هامش الورقة: يضعه محرك الطباعة، فهو نفسه في المعاينة وPDF والطابعة */}
+      <style>{`@page { @bottom-center { content: "${pageNumber}"; } }`}</style>
+
       {/* Printable Sheet (Standard A4 dimensions) */}
       <div className={`print-paper bg-white text-slate-950 w-full max-w-4xl mx-auto p-8 rounded-xl border border-slate-200 ${desktop ? 'print-only' : 'shrink-0 my-4'}`}>
         {/* Official Letterhead Header */}
@@ -250,29 +259,29 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
         <div className="grid grid-cols-4 gap-3 mb-6 text-xs text-center">
           <div className="p-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('totalRevenue')}</span>
-            <strong className="text-sm dir-ltr">{formatCurrency(totalRevenue, settings.currency, lang)}</strong>
+            <strong className="text-sm dir-ltr">{money(totalRevenue)}</strong>
           </div>
           <div className="p-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('cashCollections')}</span>
-            <strong className="text-sm dir-ltr">{formatCurrency(totalCash, settings.currency, lang)}</strong>
+            <strong className="text-sm dir-ltr">{money(totalCash)}</strong>
           </div>
           <div className="p-3 bg-slate-50 border rounded-lg">
             <span className="block text-slate-500 font-bold mb-1">{t('cardAndTransfer')}</span>
-            <strong className="text-sm dir-ltr">{formatCurrency(totalCard + totalTransfer, settings.currency, lang)}</strong>
+            <strong className="text-sm dir-ltr">{money(totalCard + totalTransfer)}</strong>
           </div>
           {employeeCommission > 0 && (
             <div className="p-3 bg-orange-50 border border-orange-200 rounded-lg">
               <span className="block text-orange-700 font-bold mb-1">{t('employeeCommission')}</span>
-              <strong className="text-sm dir-ltr">{formatCurrency(employeeCommission, settings.currency, lang)}</strong>
+              <strong className="text-sm dir-ltr">{money(employeeCommission)}</strong>
             </div>
           )}
           <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg">
             <span className="block text-blue-800 font-bold mb-1">{t('netPeriod')}</span>
-            <strong className="text-sm dir-ltr">{formatCurrency(netIncome, settings.currency, lang)}</strong>
+            <strong className="text-sm dir-ltr">{money(netIncome)}</strong>
           </div>
         </div>
 
-        {/* Entries Table */}
+        {/* Entries Table: النص الطويل بلا مسافات يُكسر، وإلا دفع الأعمدة خارج الورقة */}
         <div className="mb-6">
           <h2 className="text-xs font-bold text-slate-800 mb-2 border-b pb-1">
             {t('entriesDetailsTitle', { count: String(entries.length) })}
@@ -281,6 +290,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
             <thead className="bg-slate-200 text-slate-900 font-bold">
               <tr>
                 <th className="p-2 border border-slate-300">#</th>
+                {multiDay && <th className="p-2 border border-slate-300">{t('date')}</th>}
                 <th className="p-2 border border-slate-300">{t('thTime')}</th>
                 <th className="p-2 border border-slate-300">{t('employee')}</th>
                 <th className="p-2 border border-slate-300">{t('prThService')}</th>
@@ -293,19 +303,20 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
               {entries.map((e, index) => (
                 <tr key={e.id} className="border-b border-slate-200">
                   <td className="p-2 border border-slate-300 text-slate-500">{index + 1}</td>
+                  {multiDay && <td className="p-2 border border-slate-300 whitespace-nowrap">{e.date}</td>}
                   <td className="p-2 border border-slate-300">{e.time}</td>
-                  <td className="p-2 border border-slate-300 font-bold">{e.employeeName}</td>
-                  <td className="p-2 border border-slate-300">{entryServiceName(e, lang)}</td>
-                  <td className="p-2 border border-slate-300 text-slate-600">{e.statement || '—'}</td>
-                  <td className="p-2 border border-slate-300 font-bold dir-ltr">{e.amount} {settings.currency}</td>
+                  <td className="p-2 border border-slate-300 font-bold wrap-anywhere min-w-20">{e.employeeName}</td>
+                  <td className="p-2 border border-slate-300 wrap-anywhere min-w-24">{entryServiceName(e, lang)}</td>
+                  <td className="p-2 border border-slate-300 text-slate-600 wrap-anywhere min-w-24">{e.statement || '—'}</td>
+                  <td className="p-2 border border-slate-300 font-bold dir-ltr">{money(e.amount)}</td>
                   <td className="p-2 border border-slate-300">{getPaymentMethodLabel(e.paymentMethod, lang)}</td>
                 </tr>
               ))}
             </tbody>
             <tfoot className="bg-slate-100 font-bold border-t-2 border-slate-900">
               <tr>
-                <td colSpan={5} className="p-2 border border-slate-300 text-end">{t('totalLabel')}</td>
-                <td className="p-2 border border-slate-300 dir-ltr font-black">{totalRevenue} {settings.currency}</td>
+                <td colSpan={multiDay ? 6 : 5} className="p-2 border border-slate-300 text-end">{t('totalLabel')}</td>
+                <td className="p-2 border border-slate-300 dir-ltr font-black">{money(totalRevenue)}</td>
                 <td className="p-2 border border-slate-300"></td>
               </tr>
             </tfoot>
@@ -321,6 +332,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
             <table className="w-full text-start text-xs border border-slate-300 border-collapse">
               <thead className="bg-slate-200 text-slate-900 font-bold">
                 <tr>
+                  {multiDay && <th className="p-2 border border-slate-300">{t('date')}</th>}
                   <th className="p-2 border border-slate-300">{t('categoryLabel')}</th>
                   <th className="p-2 border border-slate-300">{t('statement')}</th>
                   <th className="p-2 border border-slate-300">{t('amount')}</th>
@@ -329,9 +341,10 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
               <tbody>
                 {expenses.map((ex) => (
                   <tr key={ex.id}>
-                    <td className="p-2 border border-slate-300 font-bold">{ex.category}</td>
-                    <td className="p-2 border border-slate-300">{ex.statement}</td>
-                    <td className="p-2 border border-slate-300 font-bold dir-ltr">{ex.amount} {settings.currency}</td>
+                    {multiDay && <td className="p-2 border border-slate-300 whitespace-nowrap">{ex.date}</td>}
+                    <td className="p-2 border border-slate-300 font-bold wrap-anywhere min-w-24">{ex.category}</td>
+                    <td className="p-2 border border-slate-300 wrap-anywhere min-w-24">{ex.statement}</td>
+                    <td className="p-2 border border-slate-300 font-bold dir-ltr">{money(ex.amount)}</td>
                   </tr>
                 ))}
               </tbody>

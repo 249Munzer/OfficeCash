@@ -1,14 +1,16 @@
 /**
  * قراءة نص صفحات PDF التي يولّدها Chromium (Skia) دون مكتبة خارجية: يتتبع شجرة الصفحات،
  * ويفك ضغط المحتوى، ويحوّل رموز الخطوط إلى حروف عبر جداول ToUnicode.
- * الأحرف تعود متلاصقة وبترتيب الرسم، لذا يصلح للبحث عن علامات لاتينية وأرقام.
+ * الأحرف تعود متلاصقة وبترتيب الرسم، لذا يصلح للبحث عن علامات لاتينية وأرقام. وللأسطر كما تُرى
+ * على الورقة استعمل `glyphs` بمواضعها.
  */
 
 const zlib = require('zlib');
 
 /**
  * @param {Buffer} buffer
- * @returns {{ text: string, drawing: string }[]} لكل صفحة بالترتيب: نصها، وأوامر رسمها (الألوان والمواضع)
+ * @returns {{ text: string, drawing: string, glyphs: { char: string, x: number, y: number }[] }[]} لكل صفحة
+ *   بالترتيب: نصها، وأوامر رسمها (الألوان والمواضع)، وحروفها بمواضعها بالنقاط من الركن الأعلى الأيسر
  */
 function pdfPages(buffer) {
   const raw = buffer.toString('latin1');
@@ -61,13 +63,33 @@ function pdfPages(buffer) {
   return pages.map((dict) => {
     const fonts = new Map([...dict.matchAll(/\/(F\d+) (\d+) 0 R/g)].map(([, name, id]) => [name, unicode(id)]));
     const content = refs(/\/Contents\s*(\[[^\]]*\]|\d+ 0 R)/.exec(dict)[1]).map((id) => objects.get(id).text).join('\n');
+    const pageHeight = Number(/\/MediaBox\s*\[\s*\S+ \S+ \S+ ([\d.]+)/.exec(dict)[1]);
     let font;
     let out = '';
-    for (const [, name, hex] of content.matchAll(/\/(F\d+) [\d.]+ Tf|<([0-9A-Fa-f]+)>/g)) {
+    const glyphs = [];
+    const stack = [];
+    let matrix = [1, 0, 0, 1, 0, 0];
+    let pen = matrix;
+    const times = ([a, b, c, d, e, f], [A, B, C, D, E, F]) => [a * A + b * C, a * B + b * D, c * A + d * C, c * B + d * D, e * A + f * C + E, e * B + f * D + F];
+    const n = '(-?[\\d.]+)';
+    const token = new RegExp(`/(F\\d+) [\\d.]+ Tf|<([0-9A-Fa-f]+)> Tj|${Array(6).fill(n).join(' ')} (cm|Tm)|${n} ${n} Td|\\b(q|Q)\\n`, 'g');
+    for (const [, name, hex, a, b, c, d, e, f, op, dx, dy, save] of content.matchAll(token)) {
       if (name) font = fonts.get(name);
-      else if (font) for (let i = 0; i < hex.length; i += font.width) out += font.map.get(parseInt(hex.slice(i, i + font.width), 16)) ?? '';
+      else if (save === 'q') stack.push(matrix);
+      else if (save === 'Q') matrix = stack.pop() ?? matrix;
+      else if (op === 'cm') matrix = times([a, b, c, d, e, f].map(Number), matrix);
+      else if (op === 'Tm') pen = [a, b, c, d, e, f].map(Number);
+      else if (dx !== undefined) pen = times([1, 0, 0, 1, Number(dx), Number(dy)], pen);
+      else if (font) {
+        const [, , , , x, y] = times(pen, matrix);
+        for (let i = 0; i < hex.length; i += font.width) {
+          const char = font.map.get(parseInt(hex.slice(i, i + font.width), 16)) ?? '';
+          out += char;
+          glyphs.push({ char, x, y: pageHeight - y });
+        }
+      }
     }
-    return { text: out, drawing: content };
+    return { text: out, drawing: content, glyphs };
   });
 }
 
