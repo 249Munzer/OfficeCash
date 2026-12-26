@@ -16,7 +16,7 @@ import {
   validateOfficeRegistration,
 } from '../../lib/auth/registration';
 import { SECURITY_QUESTIONS, MAX_SECURITY_QUESTIONS, MIN_SECURITY_QUESTIONS } from '../../lib/auth/securityQuestions';
-import { DEFAULT_CURRENCY } from '../../lib/formatters';
+import { NEW_OFFICE_CURRENCY, OFFICE_CURRENCIES } from '../../lib/formatters';
 import type { CreateOfficeResult } from '../../auth/AuthProvider';
 import { TFunc } from './shared';
 import { LoginErrorBox } from './LoginErrorBox';
@@ -74,7 +74,7 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
   const [taxNumber, setTaxNumber] = useState<string>('');
   const [phone, setPhone] = useState<string>('');
   const [address, setAddress] = useState<string>('');
-  const [currency, setCurrency] = useState<string>(DEFAULT_CURRENCY);
+  const [currency, setCurrency] = useState<string>(NEW_OFFICE_CURRENCY);
   const [adminPin, setAdminPin] = useState<string>('');
   const [adminPinConfirm, setAdminPinConfirm] = useState<string>('');
   const [securityQuestions, setSecurityQuestions] = useState<
@@ -224,7 +224,7 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
           <input
             type="text"
             dir="ltr"
-            placeholder="05XXXXXXXX"
+            placeholder="+974 XXXX XXXX"
             value={phone}
             onChange={(e) => setPhone(e.target.value)}
             className={`${inputClass} font-mono`}
@@ -245,15 +245,18 @@ export const OfficeRegistrationForm: React.FC<OfficeRegistrationFormProps> = ({ 
         </div>
 
         <div>
-          <label className={labelClass}>{t('regCurrencyLabel')}</label>
-          <input
-            type="text"
-            dir="ltr"
+          <label htmlFor="reg-currency" className={labelClass}>{t('regCurrencyLabel')}</label>
+          <select
+            id="reg-currency"
             required
             value={currency}
             onChange={(e) => setCurrency(e.target.value)}
-            className={`${inputClass} font-mono`}
-          />
+            className={inputClass}
+          >
+            {OFFICE_CURRENCIES.map((c) => (
+              <option key={c.value} value={c.value}>{t(c.labelKey)}</option>
+            ))}
+          </select>
           {fieldError(errors, 'currency', 'currency', t) && (
             <span className={hintClass}>{fieldError(errors, 'currency', 'currency', t)}</span>
           )}

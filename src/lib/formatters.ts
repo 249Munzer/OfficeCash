@@ -12,8 +12,18 @@
 import { PaymentMethod } from '../types';
 import { getTranslation, Language } from './i18n';
 
-/** العملة الافتراضية الموحّدة للمكتب الجديد والتنسيقات */
+/** عملة التنسيقات، وعملة المكتب القائم الذي لم تُحفظ له عملة. لا تُغيَّر: تغييرها يبدّل عملة مكاتب قائمة */
 export const DEFAULT_CURRENCY = 'ر.س';
+
+/** عملة المكتب الجديد عند إنشائه */
+export const NEW_OFFICE_CURRENCY = 'ر.ق';
+
+/** العملات المعروضة للاختيار. القيمة المحفوظة خارجها تبقى كما هي وتُضاف خياراً في الإعدادات */
+export const OFFICE_CURRENCIES = [
+  { value: 'ر.ق', labelKey: 'currencyQar' },
+  { value: 'ر.س', labelKey: 'currencySar' },
+  { value: 'د.إ', labelKey: 'currencyAed' },
+] as const;
 
 /**
  * locale موحّد للأرقام والتواريخ: أرقام لاتينية (0-9) في الواجهتين العربية والإنجليزية

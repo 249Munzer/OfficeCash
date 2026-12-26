@@ -153,8 +153,9 @@ export function validatePhone(phone: string): ValidationResult {
   // إزالة المسافات والشرطات
   const cleaned = phone.replace(/[\s-]/g, '');
 
-  // أرقام هاتف: 05XXXXXXXX أو 5XXXXXXXX أو +9665XXXXXXXX أو أرقام عامة من 9-15 رقماً
-  const phoneRegex = /^(\+?\d{9,15})$/;
+  // دولي بـ + أو 00، أو محلي من 9 إلى 15 رقماً (السعودية والإمارات 05… أو 5…)،
+  // أو محلي من 8 أرقام لا يبدأ بصفر (قطر والكويت والبحرين وعُمان)
+  const phoneRegex = /^(\+?\d{9,15}|00\d{9,15}|[1-9]\d{7})$/;
   if (!phoneRegex.test(cleaned)) {
     return { isValid: false, code: 'phone' };
   }

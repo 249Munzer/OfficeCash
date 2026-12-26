@@ -13,7 +13,7 @@ import { generateSyncCode } from '../lib/syncCode';
 import { OfficeRegistrationInput, validateOfficeRegistration, isValidSetupPin } from '../lib/auth/registration';
 import { hashAnswer, verifyAnswer } from '../lib/auth/securityQuestions';
 import { saveEmployee as saveEmployeeElectron } from '../lib/electron-storage';
-import { DEFAULT_CURRENCY } from '../lib/formatters';
+import { NEW_OFFICE_CURRENCY } from '../lib/formatters';
 import { lockRemainingMs, recordFailure, recordSuccess } from '../lib/auth/loginThrottle';
 import { makeT } from '../lib/i18n';
 
@@ -442,7 +442,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           phone: data.phone.trim(),
           address: data.address.trim(),
           taxNumber: data.taxNumber.trim(),
-          currency: data.currency.trim() || DEFAULT_CURRENCY,
+          currency: data.currency.trim() || NEW_OFFICE_CURRENCY,
           adminPasswordPin: adminHash,
           networkSyncCode: generateSyncCode(),
           theme: 'light',
