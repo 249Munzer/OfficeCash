@@ -800,6 +800,7 @@ function AppContent() {
             expenses={printableData.expenses}
             period={printableData.period}
             filters={printableData.filters}
+            dayClosings={dayClosings}
             onClosePrint={() => setPrintableData(null)}
               employees={employees}
               settlements={settlements}

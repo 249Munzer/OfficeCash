@@ -17,6 +17,7 @@
  * @param {Expense[]} [props.expenses] - المصروفات (اختياري)
  * @param {ReportPeriod} [props.period] - فترة التقرير (عند غيابها: من أول وآخر تاريخ في الصفوف)
  * @param {ReportFilter[]} [props.filters] - فلاتر جعلت الحركات جزءاً من الفترة، فلا يُحسب لها صافٍ
+ * @param {DayClosing[]} [props.dayClosings] - الإقفالات، وتحدد الخط تحت الإجمالي
  * @param {string} [props.reportDate] - تاريخ التقرير (افتراضي: اليوم)
  * @param {Function} props.onClosePrint - إغلاق المعاينة
  */
@@ -24,6 +25,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Download, Printer, RotateCcw, X } from 'lucide-react';
 import {
+  DayClosing,
   FinancialEntry,
   Expense,
   Employee,
@@ -39,6 +41,7 @@ import {
   getPaymentMethodLabel,
 } from '../lib/formatters';
 import { commissionTotalForEntries, computeNetIncome } from '../lib/settlement';
+import { closingState } from '../lib/cashDrawer';
 import { makeT } from '../lib/i18n';
 import { oldestFirst } from '../lib/reportGroups';
 import { entryServiceName } from '../lib/adHoc';
@@ -62,6 +65,7 @@ interface PrintableReportProps {
   settlements: Settlement[];
   period?: ReportPeriod;
   filters?: ReportFilter[];
+  dayClosings?: DayClosing[];
   reportDate?: string;
   onClosePrint: () => void;
 }
@@ -77,6 +81,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
     settlements,
     period: givenPeriod,
     filters = [],
+    dayClosings = [],
     reportDate = getTodayDateString(),
   }] = useState(report);
   const entries = oldestFirst(givenEntries);
@@ -88,6 +93,9 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
     givenPeriod?.start && givenPeriod.end ? givenPeriod : dates.length > 0 ? { start: dates[0], end: dates[dates.length - 1] } : null;
   // الفترة أكثر من يوم: يظهر تاريخ كل حركة
   const multiDay = !!period && period.start !== period.end;
+  const closing = isPartial || multiDay ? undefined : dayClosings.find((c) => c.date === period?.start);
+  const drawerState = closingState(closing, entries, expenses);
+  const drawerDifference = closing?.cashDifference ?? 0;
   const totalRevenue = entries.reduce((sum, e) => sum + e.amount, 0);
   const totalCash = entries
     .filter((e) => e.paymentMethod === 'cash')
@@ -359,10 +367,20 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
               ))}
             </tbody>
             <tfoot className="bg-slate-100 font-bold border-t-2 border-slate-900">
-              <tr>
+              <tr className="align-baseline">
                 <td colSpan={multiDay ? 6 : 5} className="p-2 border border-slate-300 text-end">{t('totalLabel')}</td>
-                <td className="p-2 border border-slate-300 dir-ltr font-black">{money(totalRevenue)}</td>
-                <td className="p-2 border border-slate-300"></td>
+                <td className="p-2 border border-slate-300 dir-ltr font-black">
+                  {money(totalRevenue)}
+                  <div className="oc-total-rule" data-rule={drawerState}></div>
+                </td>
+                <td className={`p-2 border border-slate-300 ${drawerState === 'matched' ? 'text-emerald-700' : 'text-rose-700'}`}>
+                  {drawerState === 'matched' && t('drawerMatched')}
+                  {drawerState === 'difference' && (
+                    <>
+                      {t(drawerDifference > 0 ? 'drawerSurplus' : 'drawerDeficit')} {money(Math.abs(drawerDifference))}
+                    </>
+                  )}
+                </td>
               </tr>
             </tfoot>
           </table>

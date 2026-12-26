@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { PrintableReport } from './PrintableReport';
 import { translations } from '../lib/i18n';
-import type { Employee, Expense, FinancialEntry, OfficeSettings } from '../types';
+import type { DayClosing, Employee, Expense, FinancialEntry, OfficeSettings } from '../types';
 
 const t = translations.ar;
 const settings = { officeName: 'مكتب الأمل', currency: 'ر.ق', language: 'ar', theme: 'light' } as OfficeSettings;
@@ -161,5 +161,32 @@ describe('PrintableReport sheet', () => {
     expect(rows(0).map((r) => r[5])).toEqual(['1.234 KWD', '2.345 KWD', '0.005 KWD', '10.125 KWD']);
     // الإيراد والنقد والصافي وصف الإجمالي
     expect(paper().textContent!.split('13.709 KWD')).toHaveLength(5);
+  });
+
+  describe('line under the total', () => {
+    const entries = [entry('2026-12-25', '09:00', 50)];
+    const closing = { id: 'c', date: '2026-12-25', totalRevenue: 50, totalCash: 50, totalExpenses: 0, cashDifference: 0 } as DayClosing;
+    const line = (over: Partial<React.ComponentProps<typeof PrintableReport>>) => {
+      const { unmount } = show({ period: day, entries, dayClosings: [closing], ...over });
+      const total = paper().querySelector('tfoot')!;
+      const result = [total.querySelector('[data-rule]')!.getAttribute('data-rule'), total.querySelector('td:last-child')!.textContent];
+      unmount();
+      return result;
+    };
+
+    it('is double for a closed day whose drawer matched', () => {
+      expect(line({})).toEqual(['matched', t.drawerMatched]);
+    });
+    it('is single for an open day, a longer period, a filtered log, or a day changed after closing', () => {
+      expect(line({ dayClosings: [] })).toEqual(['open', '']);
+      expect(line({ period: { start: '2026-12-24', end: '2026-12-25' } })).toEqual(['open', '']);
+      expect(line({ filters: [{ label: 'x', value: 'y' }] })).toEqual(['open', '']);
+      expect(line({ dayClosings: [{ ...closing, totalRevenue: 40, totalCash: 40 }] })).toEqual(['open', '']);
+      expect(line({ dayClosings: [{ ...closing, cashDifference: undefined }] })).toEqual(['open', '']);
+    });
+    it('shows the difference and its kind', () => {
+      expect(line({ dayClosings: [{ ...closing, cashDifference: -5 }] })).toEqual(['difference', `${t.drawerDeficit} 5 ر.ق`]);
+      expect(line({ dayClosings: [{ ...closing, cashDifference: 2.5 }] })).toEqual(['difference', `${t.drawerSurplus} 2.5 ر.ق`]);
+    });
   });
 });

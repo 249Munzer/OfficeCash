@@ -11,7 +11,7 @@
  * المصروفات القديمة بلا طريقة دفع تُعامل كنقد، لأنها الحالة الغالبة في المكاتب.
  * @module lib/cashDrawer
  */
-import { Expense, FinancialEntry } from '../types';
+import { DayClosing, Expense, FinancialEntry } from '../types';
 import { round2 } from './settlement';
 
 export function cashRevenueOf(entries: FinancialEntry[]): number {
@@ -45,4 +45,22 @@ export function reconcileDrawer(args: {
   const expectedCash = round2(openingCash + cashRevenue - cashExpenses);
   const physical = Number.isFinite(args.physicalCash) ? args.physicalCash : 0;
   return { openingCash, cashRevenue, cashExpenses, expectedCash, difference: round2(physical - expectedCash) };
+}
+
+export type ClosingState = 'open' | 'matched' | 'difference';
+
+/**
+ * حالة الصندوق كما يقولها الخط تحت الإجمالي. اليوم «مفتوح» أيضاً إن لم يُسجَّل عدّ للنقد عند إقفاله،
+ * أو تغيّرت أرقامه بعده: الإقفال عندها لا يخص الإجمالي المعروض.
+ */
+export function closingState(closing: DayClosing | undefined, entries: FinancialEntry[], expenses: Expense[]): ClosingState {
+  if (!closing || closing.cashDifference == null) return 'open';
+  const sum = (rows: { amount: number }[]) => rows.reduce((total, row) => total + row.amount, 0);
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.0005;
+  const unchanged =
+    same(closing.totalRevenue, sum(entries)) &&
+    same(closing.totalCash, sum(entries.filter((e) => e.paymentMethod === 'cash'))) &&
+    same(closing.totalExpenses, sum(expenses));
+  if (!unchanged) return 'open';
+  return same(closing.cashDifference, 0) ? 'matched' : 'difference';
 }

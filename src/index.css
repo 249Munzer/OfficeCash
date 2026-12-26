@@ -455,6 +455,8 @@ html.dark .print-paper .text-slate-600 { color: var(--color-slate-600) !importan
 html.dark .print-paper .text-slate-800 { color: var(--color-slate-800) !important; }
 html.dark .print-paper .text-slate-900 { color: var(--color-slate-900) !important; }
 html.dark .print-paper .text-blue-800 { color: var(--color-blue-800) !important; }
+html.dark .print-paper .text-emerald-700 { color: var(--color-emerald-700) !important; }
+html.dark .print-paper .text-rose-700 { color: var(--color-rose-700) !important; }
 html.dark .print-paper .text-orange-700 { color: var(--color-orange-700) !important; }
 
 html.dark .print-paper .border-slate-200 { border-color: var(--color-slate-200) !important; }
@@ -462,6 +464,23 @@ html.dark .print-paper .border-slate-300 { border-color: var(--color-slate-300) 
 html.dark .print-paper .border-slate-900 { border-color: var(--color-slate-900) !important; }
 html.dark .print-paper .border-blue-200 { border-color: var(--color-blue-200) !important; }
 html.dark .print-paper .border-orange-200 { border-color: var(--color-orange-200) !important; }
+
+/* The line under the total (DESIGN.md): one thin line while the day is open,
+   two gold lines once it is closed and matched, one red line for a difference. */
+.oc-total-rule {
+  margin-top: 4px;
+  border-top: 1px solid;
+}
+.oc-total-rule[data-rule='matched'] {
+  height: 7px;
+  border-block: 2px solid;
+}
+.oc-total-rule[data-rule='difference'] {
+  border-top-width: 2px;
+}
+.print-paper .oc-total-rule[data-rule='open'] { border-color: var(--color-slate-300) !important; }
+.print-paper .oc-total-rule[data-rule='matched'] { border-color: var(--oc-gold) !important; }
+.print-paper .oc-total-rule[data-rule='difference'] { border-color: var(--color-rose-700) !important; }
 
 .print-overlay {
   background-color: var(--oc-canvas);
