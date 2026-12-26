@@ -2,7 +2,7 @@
   "name": "office-cash-desktop",
   "productName": "OfficeCash",
   "private": true,
-  "version": "2.4.0",
+  "version": "2.5.0",
   "description": "OfficeCash — نظام إدارة يوميات المكتب وإيرادات الموظفين والمصروفات وإقفال اليوم مع مزامنة شبكة محلية (P2P) لتطبيقات سطح المكتب.",
   "author": "OfficeCash Team",
   "license": "MIT",
