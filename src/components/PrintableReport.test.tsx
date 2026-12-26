@@ -165,7 +165,7 @@ describe('PrintableReport sheet', () => {
 
   describe('line under the total', () => {
     const entries = [entry('2026-12-25', '09:00', 50)];
-    const closing = { id: 'c', date: '2026-12-25', totalRevenue: 50, totalCash: 50, totalExpenses: 0, cashDifference: 0 } as DayClosing;
+    const closing = { id: 'c', date: '2026-12-25', totalRevenue: 50, totalCash: 50, totalExpenses: 0, physicalCashDrawer: 50, cashDifference: 0 } as DayClosing;
     const line = (over: Partial<React.ComponentProps<typeof PrintableReport>>) => {
       const { unmount } = show({ period: day, entries, dayClosings: [closing], ...over });
       const total = paper().querySelector('tfoot')!;
@@ -185,8 +185,8 @@ describe('PrintableReport sheet', () => {
       expect(line({ dayClosings: [{ ...closing, cashDifference: undefined }] })).toEqual(['open', '']);
     });
     it('shows the difference and its kind', () => {
-      expect(line({ dayClosings: [{ ...closing, cashDifference: -5 }] })).toEqual(['difference', `${t.drawerDeficit} 5 ر.ق`]);
-      expect(line({ dayClosings: [{ ...closing, cashDifference: 2.5 }] })).toEqual(['difference', `${t.drawerSurplus} 2.5 ر.ق`]);
+      expect(line({ dayClosings: [{ ...closing, physicalCashDrawer: 45, cashDifference: -5 }] })).toEqual(['difference', `${t.drawerDeficit} 5 ر.ق`]);
+      expect(line({ dayClosings: [{ ...closing, physicalCashDrawer: 52.5, cashDifference: 2.5 }] })).toEqual(['difference', `${t.drawerSurplus} 2.5 ر.ق`]);
     });
   });
 });
