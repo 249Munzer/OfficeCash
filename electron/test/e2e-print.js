@@ -4,7 +4,7 @@
  *
  * التشغيل: node electron/test/e2e-print.js   (يتطلب `npm run build` أولاً)
  *   OFFICECASH_E2E_APP=<OfficeCash.exe>  يختبر النسخة المبنية بدل المستودع
- *   OFFICECASH_E2E_OUT=<مجلد>            يحفظ ملفات PDF للمراجعة بالعين
+ *   OFFICECASH_E2E_OUT=<مجلد>            يحفظ ملفات PDF وصور المعاينة للمراجعة بالعين
  */
 
 const { spawn } = require('child_process');
@@ -22,11 +22,11 @@ const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'officecash-print-'));
 const userData = path.join(temp, 'data');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function loadTranslations() {
-  const out = require('esbuild').buildSync({ entryPoints: [path.join(ROOT, 'src/lib/i18n.ts')], bundle: true, format: 'cjs', platform: 'node', write: false });
+function loadSource(file) {
+  const out = require('esbuild').buildSync({ entryPoints: [path.join(ROOT, file)], bundle: true, format: 'cjs', platform: 'node', write: false });
   const mod = { exports: {} };
   new Function('module', 'exports', out.outputFiles[0].text)(mod, mod.exports);
-  return mod.exports.translations;
+  return mod.exports;
 }
 
 const results = [];
@@ -92,17 +92,20 @@ function visualLines(glyphs) {
   return [...lines].sort(([a], [b]) => a - b).map(([y, line]) => ({ y, glyphs: line.sort((a, b) => a.x - b.x), text: line.map((g) => g.char).join('') }));
 }
 
+/** السطر كما يُقرأ، بلا مسافات. العربي من اليمين، وحروفه تأتي بأشكالها المتصلة فنعيدها إلى أصلها */
+function read(line, language) {
+  const flip = (s) => [...s].reverse().join('');
+  return (language === 'en' ? line.text : flip(line.text).replace(/[\d.,-]*\d|[A-Za-z]+/g, flip)).normalize('NFKC').replace(/\s/g, '');
+}
+
 /** الصفحة على الورقة: رقمها في الهامش السفلي، ولا شيء خارج عرض A4 */
 function layout({ glyphs }, index, count, language) {
   const bottom = 297 * MM - MARGIN;
   const lines = visualLines(glyphs);
   const footer = lines.filter((l) => l.y > bottom);
   const body = lines.filter((l) => l.y <= bottom);
-  // العربي يُقرأ من اليمين. الحروف تأتي بأشكالها المتصلة فنعيدها إلى أصلها
-  const flip = (s) => [...s].reverse().join('');
-  const read = (l) => (language === 'en' ? l.text : flip(l.text).replace(/\d+/g, flip)).normalize('NFKC').replace(/\s/g, '');
   return {
-    numbered: footer.length === 1 && read(footer[0]) === (language === 'en' ? `Page${index + 1}of${count}` : `صفحة${index + 1}من${count}`),
+    numbered: footer.length === 1 && read(footer[0], language) === (language === 'en' ? `Page${index + 1}of${count}` : `صفحة${index + 1}من${count}`),
     clear: footer.length === 1 && footer[0].y - Math.max(...body.map((l) => l.y)) > 12,
     inside: glyphs.every((g) => g.x >= MARGIN - 1 && g.x <= 210 * MM - MARGIN + 1),
     text: body.map((l) => l.text),
@@ -148,7 +151,8 @@ function check(buffer, entries, expenses, { language = 'ar', dates = 0, cards = 
 const complete = (c, n) => c.rows === n && c.rowsOnce && c.splitRows === 0 && c.headerOnEachPage && c.totals === 1 && c.lostAmounts === 0 && c.cardsInRow && c.brokenAmounts === 0 && c.dates === 0 && c.badPages === '' && c.signaturePages === `${c.pages}x2` && c.screenText.length === 0;
 
 async function main() {
-  const translations = loadTranslations();
+  const { translations } = loadSource('src/lib/i18n.ts');
+  const { formatCurrency, formatPeriod } = loadSource('src/lib/formatters.ts');
   const env = { ...process.env, OFFICECASH_SYNC_TCP_PORT: '48588', OFFICECASH_SYNC_UDP_PORT: '48587' };
   delete env.ELECTRON_RUN_AS_NODE;
   delete env.NODE_ENV;
@@ -177,21 +181,37 @@ async function main() {
     await until('typeof window.electronAPI === "object"', 'electronAPI');
     await api(`authCreateOffice(${JSON.stringify({ officeName: 'مكتب الاختبار', adminPasswordPin: '4826', networkSyncCode: 'P2P-E2EA-CODE', currency: 'QAR', theme: 'light', language: 'ar', autoLockClosedDays: false, securityQuestions: [] })})`);
 
+    /** يضبط فلاتر سجل المعاملات كما يفعل المستخدم */
+    const setFilters = async ({ date, from, to, employee, service, payment, search }) => {
+      const set = async (selector, index, value) => {
+        if (value === undefined) return;
+        const field = `document.querySelectorAll(${JSON.stringify(selector)})[${index}]`;
+        await until(`!!${field}`, `${selector} ${index}`);
+        await page.evaluate(`(() => { const f = ${field}; Object.getOwnPropertyDescriptor(Object.getPrototypeOf(f), 'value').set.call(f, ${JSON.stringify(value)}); f.dispatchEvent(new Event(f.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true })); })()`);
+      };
+      for (const [i, value] of [date, employee, service, payment].entries()) await set('main select', i, value);
+      await set('main input[type="date"]', 0, from);
+      await set('main input[type="date"]', 1, to);
+      await set('header input', 0, search);
+    };
     /** يجهّز البيانات ويفتح التقرير من الشاشة المطلوبة */
-    const open = async ({ entries, expenses = [], language = 'ar', theme = 'light', from = 'transactions', range }) => {
+    const open = async ({ entries, expenses = [], language = 'ar', theme = 'light', from = 'transactions', range, tab, filters = {}, currency = 'QAR', closing = {}, preview = true }) => {
       const t = translations[language];
       await api(`replaceEntries(${JSON.stringify(entries)})`);
       await api(`replaceExpenses(${JSON.stringify(expenses)})`);
-      await api(`getSettings().then((s) => window.electronAPI.saveSettings({ ...s, language: '${language}', theme: '${theme}' }))`);
-      if (from === 'closing') await api(`upsertRecord('dayClosings', ${JSON.stringify({ id: `close-${today}`, date: today, closingTimestamp: now.toISOString(), totalRevenue: 0 })})`);
+      await api(`getSettings().then((s) => window.electronAPI.saveSettings({ ...s, language: '${language}', theme: '${theme}', currency: '${currency}' }))`);
+      if (from === 'closing') await api(`upsertRecord('dayClosings', ${JSON.stringify({ id: `close-${today}`, date: today, closingTimestamp: now.toISOString(), totalRevenue: 0, ...closing })})`);
       await page.evaluate('window.__old = true');
       await page.send('Page.reload', {});
       await until('!window.__old && !!document.querySelector("aside")', 'app shell');
       const [nav, button] = { transactions: [t.navTransactions, t.printLog], reports: [t.navReports, t.printReport], closing: [t.navDayClosing, t.printClosingReport] }[from];
       await click(nav, 'document.querySelector("aside")');
       if (range) await click(t[range], 'document.querySelector("main")');
+      if (tab) await click(t[tab], 'document.querySelector("main")');
+      await setFilters(filters);
       await click(button, 'document.querySelector("main")');
       await until('!!document.querySelector(".print-paper")', 'report');
+      if (!preview) return t;
       // إعادة التحميل أثناء توليد المعاينة تُفشل الطباعة الجارية، فننتظر اكتمالها
       await until('!!document.querySelector(".print-overlay iframe")', 'preview');
       return t;
@@ -253,6 +273,135 @@ async function main() {
     c = check(await print('empty-ar'), [], []);
     record('PRN-07', 'empty report prints one page with its signature block', c.pages === 1 && complete(c, 0), JSON.stringify(c));
 
+    // ===== المطبوع هو المعروض: الفلاتر والفترة والترتيب =====
+    const read_ = (buffer, language) => {
+      const pages = pdfPages(buffer);
+      return {
+        lines: pages.flatMap((p) => visualLines(p.glyphs)).map((l) => read(l, language)),
+        marks: (pages.map((p) => p.text).join('').match(/[SX]\d{4}/g) ?? []).join(' '),
+        drawing: pages.map((p) => p.drawing).join('\n'),
+      };
+    };
+    const squash = (s) => s.normalize('NFKC').replace(/\s/g, '');
+    const has = (lines, text) => lines.some((l) => l.includes(squash(text)));
+    const row = (n, date, time, amount, over = {}) => ({ ...makeEntries(1)[0], id: `f-${n}`, date, time, amount, statement: `S${num(n)}`, createdAt: `${today}T1${n}:00:00`, ...over });
+    const spent = (n, date, amount) => ({ ...makeExpenses(1)[0], id: `g-${n}`, date, amount, statement: `X${num(n)}` });
+    const staff = [{ id: 'emp-a', name: 'Ahmed' }, { id: 'emp-b', name: 'Salem' }].map((e) => ({ ...e, username: e.id, passwordPin: '1234', color: '#c0a080', isActive: true, createdAt: today }));
+    await api(`replaceEmployees(${JSON.stringify(staff)})`);
+    await api(`replaceServices(${JSON.stringify([{ id: 'srv-1', name: 'Renewal' }, { id: 'srv-2', name: 'Visa' }].map((s) => ({ ...s, defaultPrice: 10, category: 'x', isActive: true, createdAt: today })))})`);
+    // بترتيب تسجيل لا يوافق ترتيب التاريخ والوقت
+    const mixed = {
+      entries: [
+        row(1, today, '10:00', 50),
+        row(2, daysAgo(1), '12:00', 70),
+        row(3, daysAgo(9), '16:00', 300, { employeeId: 'emp-b', employeeName: 'Salem', serviceId: 'srv-2', serviceName: 'Visa', paymentMethod: 'card' }),
+        row(4, daysAgo(9), '09:00', 11, { employeeId: 'emp-b', employeeName: 'Salem' }),
+      ],
+      expenses: [spent(1, today, 20), spent(2, daysAgo(1), 5), spent(3, daysAgo(9), 1)],
+    };
+    const names = { employee: 'emp-b', payment: 'card' };
+    for (const [id, name, options, marks, total, days, labels] of [
+      ['PRN-20', 'filter-yesterday-ar', { filters: { date: 'yesterday' } }, 'S0002 X0002', 70, [1, 1]],
+      ['PRN-21', 'filter-employee-payment-ar', { filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'شبكة (مدى)']]],
+      ['PRN-22', 'filter-employee-payment-en', { language: 'en', filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'Card (Mada)']]],
+      ['PRN-23', 'filter-employee-en', { language: 'en', filters: { date: 'all', employee: 'emp-b' } }, 'S0004 S0003', 311, [9, 9], (t) => [[t.employee, 'Salem']]],
+      ['PRN-24', 'filter-payment-en', { language: 'en', filters: { date: 'custom', from: daysAgo(9), to: today, payment: 'cash' } }, 'S0004 S0002 S0001', 131, [9, 0], (t) => [[t.paymentMethod, 'Cash']]],
+      ['PRN-25', 'filter-service-search-en', { language: 'en', filters: { date: 'all', service: 'srv-1', search: 's0002' } }, 'S0002', 70, [1, 1], (t) => [[t.service, 'Renewal'], [t.searchTextLabel, 's0002']]],
+      ['PRN-26', 'filter-custom-ar', { filters: { date: 'custom', from: daysAgo(12), to: daysAgo(1) } }, 'S0004 S0003 S0002 X0003 X0002', 381, [12, 1]],
+      ['PRN-27', 'filter-all-ar', { filters: { date: 'all' } }, 'S0004 S0003 S0002 S0001 X0003 X0002 X0001', 431, [9, 0]],
+    ]) {
+      const t = await open({ ...mixed, ...options });
+      const language = options.language ?? 'ar';
+      const shown = await page.evaluate(`[...document.querySelectorAll('main span')].find((s) => s.textContent === ${JSON.stringify(t.grandTotal)}).parentElement.textContent`);
+      const sheet = read_(await print(name), language);
+      const amount = formatCurrency(total, 'QAR', language);
+      const period = formatPeriod(daysAgo(days[0]), daysAgo(days[1]), language);
+      const partial = !!labels;
+      const facts = {
+        rows: sheet.marks === marks,
+        total: sheet.lines.some((l) => l.includes(squash(t.totalLabel)) && (l.match(/\d+/g) ?? []).join() === String(total)),
+        screen: shown.includes(amount),
+        // الفترة العربية يفصلها خط بين تاريخين، فنبحث عن كل تاريخ
+        period: period.split(' – ').every((p) => sheet.lines.some((l) => l.includes(squash(t.periodLabel)) && l.includes(squash(p)))),
+        filters: (labels?.(t) ?? []).every(([label, value]) => sheet.lines.some((l) => l.includes(squash(label)) && value.split(' ').every((v) => l.includes(squash(v).replace(/[()]/g, ''))))),
+        net: has(sheet.lines, t.netPeriod) !== partial,
+        dateColumn: sheet.lines.some((l) => /\d{4}-\d{2}-\d{2}/.test(l)) === (days[0] !== days[1]),
+      };
+      record(id, `${name}: prints exactly what the screen shows`, Object.values(facts).every(Boolean), JSON.stringify({ ...facts, marks: sheet.marks }));
+    }
+    await api('replaceEmployees([])');
+
+    const month = Number(today.slice(8)) - 1;
+    for (const [id, name, options, start] of [
+      ['PRN-28', 'period-today-en', { from: 'reports' }, 0],
+      ['PRN-29', 'period-week-en', { from: 'reports', range: 'last7Days' }, 6],
+      ['PRN-30', 'period-month-en', { from: 'reports', tab: 'tabSettlement' }, month],
+      ['PRN-31', 'period-closing-en', { from: 'closing' }, 0],
+    ]) {
+      const t = await open({ ...mixed, ...options, language: 'en' });
+      const sheet = read_(await print(name), 'en');
+      record(id, `${name}: states its first and last date`, has(sheet.lines, `${t.periodLabel}: ${formatPeriod(daysAgo(start), today, 'en')}`));
+    }
+
+    const dinars = [1.234, 2.345, 0.005, 10.125].map((n, i) => row(i + 1, today, `1${i}:00`, n));
+    for (const [id, currency, language] of [['PRN-32', 'KWD', 'en'], ['PRN-33', 'د.ك', 'ar']]) {
+      await open({ entries: dinars, currency, language });
+      const sheet = read_(await print(`dinar-${language}`), language);
+      const amounts = sheet.lines.join('\n').replace(/S\d{4}/g, ' ').match(/\d+\.\d+/g) ?? [];
+      record(id, `three decimals for ${currency}`, amounts.sort().join(' ') === '0.000 0.005 1.234 10.125 13.709 13.709 13.709 13.709 2.345', amounts.join(' '));
+    }
+
+    // الخط تحت الإجمالي: خطان ذهبيان ليوم أُقفل وطابق صندوقه
+    const gold = /\.7529 \.6275 \.502 rg/;
+    const day = { entries: [row(1, today, '10:00', 50)], from: 'closing' };
+    const closed_ = { totalRevenue: 50, totalCash: 50, totalExpenses: 0 };
+    for (const [id, name, difference, word, isGold] of [
+      ['PRN-34', 'closing-matched', 0, 'drawerMatched', true],
+      ['PRN-35', 'closing-deficit', -5, 'drawerDeficit', false],
+    ]) {
+      const drawn = [];
+      for (const theme of ['light', 'dark']) {
+        const t = await open({ ...day, theme, closing: { ...closed_, cashDifference: difference } });
+        const sheet = read_(await print(`${name}-${theme}`), 'ar');
+        drawn.push({ word: sheet.lines.some((l) => l.includes(squash(t.totalLabel)) && l.includes(squash(t[word]))), gold: gold.test(sheet.drawing), drawing: sheet.drawing });
+      }
+      record(id, `${name}: the line under the total tells the drawer's state, the same in dark mode`, drawn.every((d) => d.word && d.gold === isGold) && drawn[0].drawing === drawn[1].drawing, drawn.map((d) => `${d.word}/${d.gold}`).join(' '));
+    }
+
+    // ===== حالات المعاينة بعرض 375 و1440 =====
+    const shot = async (name) => {
+      const { result } = await page.send('Page.captureScreenshot', { format: 'png' });
+      if (OUT) fs.writeFileSync(path.join(OUT, `${name}.png`), Buffer.from(result.data, 'base64'));
+    };
+    const sized = async (name, inspect) => {
+      const out = [];
+      for (const width of [375, 1440]) {
+        await page.send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+        await wait(200);
+        out.push(await page.evaluate(inspect));
+        await shot(`${name}-${width}`);
+      }
+      await page.send('Emulation.clearDeviceMetricsOverride', {});
+      return out;
+    };
+    const stub = (body) => main_(`const h = e.ipcMain._invokeHandlers; globalThis.realPdf ??= h.get('report:pdf'); h.set('report:pdf', ${body});`);
+    const skeletons = [];
+    await stub('() => new Promise(() => {})');
+    for (const theme of ['light', 'dark']) {
+      await open({ ...day, from: 'transactions', theme, preview: false });
+      skeletons.push(...(await sized(`preview-loading-${theme}`, 'getComputedStyle(document.querySelector(".print-overlay .oc-skeleton")).backgroundColor')));
+    }
+    record('PRN-36', 'the loading placeholder uses the warm border colour in both themes', skeletons.join(' ') === 'rgb(228, 221, 208) rgb(228, 221, 208) rgb(51, 48, 42) rgb(51, 48, 42)', skeletons.join(' '));
+    await stub(`async () => { throw new Error('stubbed') }`);
+    const heights = [];
+    for (const theme of ['light', 'dark']) {
+      await open({ ...day, from: 'transactions', theme, preview: false });
+      await until('!!document.querySelector(".print-overlay [role=alert] button")', 'retry');
+      heights.push(...(await sized(`preview-error-${theme}`, 'document.querySelector(".print-overlay [role=alert] button").getBoundingClientRect().height')));
+    }
+    record('PRN-37', 'the retry button is 44px high', heights.every((h) => h === 44), heights.join(' '));
+    await main_(`e.ipcMain._invokeHandlers.set('report:pdf', globalThis.realPdf);`);
+
     // ===== المعاينة وحفظ PDF =====
     const t = await open(long);
     const frame = 'document.querySelector(".print-overlay iframe")';
@@ -278,6 +427,19 @@ async function main() {
     await click(t.savePdfBtn);
     await until(`document.querySelector('${status}').textContent.includes(${JSON.stringify(t.printPreviewHint)})`, 'cancel clears the message');
     record('PRN-10', 'cancelling the save dialog writes nothing', fs.readdirSync(temp).filter((f) => f.endsWith('.pdf')).length === 1);
+
+    // نافذة الحفظ مفتوحة: لا يغلق المعاينةَ شيء حتى تُعرف النتيجة
+    await main_(`e.dialog.showSaveDialog = () => new Promise((r) => { globalThis.answerSave = () => r({ canceled: true, filePath: '' }); });`);
+    await click(t.savePdfBtn);
+    await until(`document.querySelector('${status}').textContent.includes(${JSON.stringify(t.savePdfSaving)})`, 'saving message');
+    for (let i = 0; i < 50 && !(await main_('return !!globalThis.answerSave;')); i++) await wait(100);
+    await main_(`for (const type of ["keyDown", "keyUp"]) w.webContents.sendInputEvent({ type, keyCode: "Escape" }); w.webContents.send('report:escape');`);
+    await click(t.close, 'document.querySelector(".print-overlay")');
+    await wait(300);
+    const stayed = await page.evaluate('!!document.querySelector(".print-overlay")');
+    await main_('globalThis.answerSave();');
+    await until(`document.querySelector('${status}')?.textContent.includes(${JSON.stringify(t.printPreviewHint)})`, 'saving ends');
+    record('PRN-38', 'nothing closes the preview while a PDF is being saved', stayed);
 
     const closed = async () => {
       for (let i = 0; i < 20; i++) {
