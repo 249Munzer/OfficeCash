@@ -87,8 +87,11 @@ describe('PrintableReport preview', () => {
       expect(button(t.close).disabled).toBe(true);
       tryToClose();
       expect(onClose).not.toHaveBeenCalled();
+      // المتصفح يسحب التركيز من الزر حين يُعطَّل
+      (document.activeElement as HTMLElement).blur();
       settle();
       await screen.findByText(message);
+      await waitFor(() => expect(document.activeElement).toBe(button(t.savePdfBtn)));
       tryToClose();
       expect(onClose).toHaveBeenCalledTimes(3);
     }

@@ -122,6 +122,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
   const [attempt, setAttempt] = useState(0);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'failed'>('idle');
   const closeRef = useRef<HTMLButtonElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
   const isPreparing = !!desktop && !pdfUrl && !previewFailed;
 
   useEffect(() => {
@@ -179,6 +180,12 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
     };
   }, [desktop, isSaving, onClosePrint]);
 
+  // الزر المعطَّل أثناء الحفظ يفقد التركيز، فيعود إليه مع النتيجة
+  useEffect(() => {
+    if (!isSaving) return;
+    return () => saveRef.current?.focus();
+  }, [isSaving]);
+
   const handleRetry = () => {
     setPreviewFailed(false);
     setAttempt((n) => n + 1);
@@ -226,7 +233,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
           <span>{t('print')}</span>
         </button>
         {desktop && (
-          <button onClick={handleSavePdf} disabled={isPreparing || isSaving} className={`flex-1 sm:flex-none ${secondaryButton}`}>
+          <button ref={saveRef} onClick={handleSavePdf} disabled={isPreparing || isSaving} className={`flex-1 sm:flex-none ${secondaryButton}`}>
             <Download className="w-4 h-4" />
             <span>{t('savePdfBtn')}</span>
           </button>
