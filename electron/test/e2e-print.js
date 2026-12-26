@@ -11,16 +11,14 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const WebSocket = require('ws');
 const { pdfPages } = require('./pdf-text');
+const { ROOT, connect, wait } = require('./cdp');
 
-const ROOT = path.join(__dirname, '..', '..');
 const PACKAGED = process.env.OFFICECASH_E2E_APP;
 const OUT = process.env.OFFICECASH_E2E_OUT;
 const PORT = 9300 + Math.floor(Math.random() * 500);
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'officecash-print-'));
 const userData = path.join(temp, 'data');
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function loadSource(file) {
   const out = require('esbuild').buildSync({ entryPoints: [path.join(ROOT, file)], bundle: true, format: 'cjs', platform: 'node', write: false });
@@ -33,35 +31,6 @@ const results = [];
 function record(id, name, pass, detail = '') {
   results.push(pass);
   console.log(`${pass ? 'PASS' : 'FAIL'} ${id} ${name}${detail ? ' :: ' + detail : ''}`);
-}
-
-/** اتصال CDP بالواجهة أو بالعملية الرئيسية (--inspect) */
-async function connect(port, match) {
-  for (let i = 0; i < 80; i++) {
-    try {
-      const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(match);
-      if (target) {
-        const ws = new WebSocket(target.webSocketDebuggerUrl);
-        await new Promise((r) => ws.once('open', r));
-        let seq = 0;
-        const pending = new Map();
-        ws.on('message', (data) => {
-          const msg = JSON.parse(data);
-          pending.get(msg.id)?.(msg);
-          pending.delete(msg.id);
-        });
-        const send = (method, params) => new Promise((r) => (pending.set(++seq, r), ws.send(JSON.stringify({ id: seq, method, params }))));
-        const evaluate = async (expression) => {
-          const { result } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, includeCommandLineAPI: true });
-          if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-          return result.result.value;
-        };
-        return { send, evaluate, close: () => ws.close() };
-      }
-    } catch {}
-    await wait(250);
-  }
-  throw new Error(`no CDP target on port ${port}`);
 }
 
 const now = new Date();

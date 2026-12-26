@@ -94,7 +94,6 @@ const noProps = {
   settlements: [] as Settlement[],
   isTodayClosed: false,
   currentRole: 'employee' as const,
-  onSelectEmployee: vi.fn(),
   onVerifyEmployeePin: vi.fn(),
   onAddEntry: vi.fn(),
   onAddAttendance: vi.fn(),

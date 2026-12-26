@@ -1,9 +1,10 @@
 /**
- * نافذة تبديل الحساب في بوابة الموظف.
- * المدير يبدّل بحرية؛ أما الموظف فيجب أن يُدخل الرمز السري للموظف المستهدف.
+ * نافذة اختيار الموظف.
+ * من بوابة الموظف: التبديل لزميل يحتاج رمزه السري.
+ * من لوحة المدير (onAdminSwitch): بلا رمز الموظف، لكن لوحة المدير تُقفل بعدها.
  * حالة التحقق من الرمز داخلية وتُصفَّر تلقائياً عند إغلاق النافذة (إلغاء تركيبها).
  */
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Users, ShieldCheck, LogOut } from 'lucide-react';
 import type { Employee } from '../../types';
 import type { makeT } from '../../lib/i18n';
@@ -13,9 +14,9 @@ interface EmployeeSwitcherModalProps {
   t: ReturnType<typeof makeT>;
   employees: Employee[];
   activeEmployee: Employee | null;
-  currentRole: 'admin' | 'employee' | null;
-  onSelectEmployee: (empId: string) => void;
   onVerifyEmployeePin: (employeeId: string, pin: string) => Promise<boolean>;
+  /** يعيد false إن تعذّر الانتقال؛ عند النجاح تُعاد الواجهة من البداية بجلسة الموظف */
+  onAdminSwitch?: (employeeId: string) => Promise<boolean>;
   onSwitchToAdmin: () => void;
   onLogout?: () => void;
   onClose: () => void;
@@ -25,9 +26,8 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
   t,
   employees,
   activeEmployee,
-  currentRole,
-  onSelectEmployee,
   onVerifyEmployeePin,
+  onAdminSwitch,
   onSwitchToAdmin,
   onLogout,
   onClose,
@@ -37,16 +37,33 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
   const [switchPinError, setSwitchPinError] = useState<string | null>(null);
   const [switchSubmitting, setSwitchSubmitting] = useState<boolean>(false);
 
-  const handleEmployeeCardClick = (emp: Employee) => {
+  const [adminSwitchFailed, setAdminSwitchFailed] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!onAdminSwitch) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !switchSubmitting) onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onAdminSwitch, onClose, switchSubmitting]);
+
+  const handleEmployeeCardClick = async (emp: Employee) => {
     setSwitchPinError(null);
     setSwitchPin('');
     if (activeEmployee?.id === emp.id) {
       onClose();
       return;
     }
-    if (currentRole === 'admin') {
-      onSelectEmployee(emp.id);
-      onClose();
+    if (onAdminSwitch) {
+      setAdminSwitchFailed(false);
+      setSwitchSubmitting(true);
+      const ok = await onAdminSwitch(emp.id).catch(() => false);
+      // عند النجاح تبقى الأزرار معطّلة حتى تُعاد الواجهة
+      if (!ok) {
+        setAdminSwitchFailed(true);
+        setSwitchSubmitting(false);
+      }
       return;
     }
     setPendingSwitchEmp(emp);
@@ -64,7 +81,6 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
     try {
       const ok = await onVerifyEmployeePin(pendingSwitchEmp.id, switchPin);
       if (ok) {
-        onSelectEmployee(pendingSwitchEmp.id);
         onClose();
       } else {
         setSwitchPinError(t('switchEmpPinError'));
@@ -76,16 +92,23 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
-      <div className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 p-6 space-y-5">
+      <div role="dialog" aria-modal="true" aria-labelledby="switch-emp-title" className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 p-6 space-y-5">
         <div className="text-center space-y-1">
           <div className="w-12 h-12 mx-auto bg-blue-50 text-blue-600 rounded-2xl flex items-center justify-center">
             <Users className="w-6 h-6" />
           </div>
-          <h3 className="text-lg font-bold text-slate-900">{t('switchEmpTitle')}</h3>
-          <p className="text-xs text-slate-500">
-            {t('switchEmpSubtitle')}
+          <h3 id="switch-emp-title" className="text-lg font-bold text-slate-900">{t(onAdminSwitch ? 'adminSwitchTitle' : 'switchEmpTitle')}</h3>
+          <p className="text-sm text-slate-500">
+            {t(onAdminSwitch ? 'adminSwitchSubtitle' : 'switchEmpSubtitle')}
           </p>
         </div>
+
+        {onAdminSwitch && employees.length === 0 && (
+          <p className="text-sm text-center text-slate-600 bg-slate-50 border border-slate-200 rounded-2xl p-4">{t('adminSwitchNoEmployees')}</p>
+        )}
+        {adminSwitchFailed && (
+          <p role="alert" className="text-sm font-bold text-rose-600 text-center">{t('adminSwitchFailed')}</p>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-64 overflow-y-auto p-1">
           {employees.map((emp) => {
@@ -94,7 +117,9 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
             return (
               <button
                 key={emp.id}
-                onClick={() => handleEmployeeCardClick(emp)}
+                type="button"
+                disabled={!!onAdminSwitch && switchSubmitting}
+                onClick={() => void handleEmployeeCardClick(emp)}
                 className={`p-4 rounded-2xl border text-start transition-all flex items-center gap-3 cursor-pointer ${
                   isCurrent
                     ? 'bg-blue-50 border-blue-500 ring-2 ring-blue-500/20'
@@ -114,8 +139,8 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
                   <span className="text-xs text-slate-400 block">
                     {isCurrent
                       ? t('registeredEmployee')
-                      : currentRole === 'admin'
-                      ? t('switchEmpQuick')
+                      : onAdminSwitch
+                      ? t('adminSwitchOpen')
                       : t('switchEmpNeedsPin')}
                   </span>
                 </div>
@@ -125,7 +150,7 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
         </div>
 
         {/* PIN Verification Gate: يظهر فقط عند محاولة موظف تبديل حساب آخر */}
-        {pendingSwitchEmp && currentRole !== 'admin' && (
+        {pendingSwitchEmp && (
           <form onSubmit={handleConfirmSwitch} className="bg-amber-50 border border-amber-200 dark:bg-amber-950/40 dark:border-amber-800/60 rounded-2xl p-4 space-y-3">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-4 h-4 text-amber-600 dark:text-amber-400" />
@@ -175,6 +200,17 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
           </form>
         )}
 
+        {onAdminSwitch ? (
+          <button
+            type="button"
+            autoFocus
+            disabled={switchSubmitting}
+            onClick={onClose}
+            className="w-full min-h-11 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-sm font-bold transition-colors cursor-pointer disabled:opacity-60"
+          >
+            {t('cancel')}
+          </button>
+        ) : (
         <div className="pt-3 flex items-center justify-between border-t border-slate-100 gap-2">
           <button
             onClick={() => {
@@ -207,6 +243,7 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

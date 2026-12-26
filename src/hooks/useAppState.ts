@@ -62,6 +62,7 @@ export function useAppState() {
 
   // سلسلة حفظ متسلسلة تمنع إعادة ترتيب عمليات الكتابة وتفادي فقدان التحديثات
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const saveFailuresRef = useRef(0);
   // مرجع لدالة إعادة التحميل (تُعرَّف لاحقاً) تُستخدم لاستعادة الحالة من القاعدة بعد فشل الحفظ
   const reloadAllRef = useRef<(() => Promise<void>) | null>(null);
 
@@ -141,6 +142,7 @@ export function useAppState() {
   const persist = useCallback((task: () => Promise<void>) => {
     saveChainRef.current = saveChainRef.current.then(task).catch(async (error) => {
       console.error('Failed to save data:', error);
+      saveFailuresRef.current += 1;
       try {
         await reloadAllRef.current?.();
       } catch (reloadError) {
@@ -150,6 +152,13 @@ export function useAppState() {
         window.dispatchEvent(new CustomEvent(SAVE_ERROR_EVENT, { detail: { error, closedDate: parseDayClosedError(error) } }));
       }
     });
+  }, []);
+
+  /** انتظار ما لم يُحفظ بعد قبل تبديل الجلسة، وإلا رفضته العملية الرئيسية بصلاحية الجلسة الجديدة. */
+  const flushSaves = useCallback(async (): Promise<boolean> => {
+    const failuresBefore = saveFailuresRef.current;
+    await saveChainRef.current;
+    return saveFailuresRef.current === failuresBefore;
   }, []);
 
   const addEntry = useCallback(async (entry: FinancialEntry) => {
@@ -358,5 +367,6 @@ export function useAppState() {
     updateSettlement,
     resetToDemoData,
     reloadAll,
+    flushSaves,
   };
 }

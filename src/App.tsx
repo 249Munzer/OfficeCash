@@ -31,6 +31,7 @@ import { validateSession } from './lib/auth/session';
 import type { ChangePinResult } from './components/employee/MyAccount';
 import type { ReportFilter, ReportPeriod } from './components/PrintableReport';
 import { AuthProvider, useAuthContext } from './auth/AuthProvider';
+import { EmployeeSwitcherModal } from './components/employee/EmployeeSwitcherModal';
 
 // Components
 import { Header } from './components/Header';
@@ -120,6 +121,7 @@ function AppContent() {
     updateSettlement,
     saveDayClosing,
     reloadAll,
+    flushSaves,
   } = useAppState();
 
   // Authentication (المصدر الوحيد لحالة الجلسة)
@@ -129,7 +131,7 @@ function AppContent() {
     role: currentUserRole,
     activeEmployeeId,
     setSession: setAuthSession,
-    selectActiveEmployee,
+    switchToEmployee,
     loginAsEmployee,
     loginAsAdmin,
     verifyEmployeePin,
@@ -212,15 +214,12 @@ function AppContent() {
     [setIsAuthModalOpen]
   );
 
-  // استعادة الشاشة الصحيحة عند إعادة فتح التطبيق:
-  // الموظف يعود دائماً إلى بوابة الموظف (وليست لوحة تحكم الإدارة التي لا قائمة جانبية
-  // فيها وبالتالي لا يمكن الوصول لزر الخروج منها)
-  useEffect(() => {
-    if (isLoading || isAuthLoading) return;
-    if (currentUserRole === 'employee' && currentView !== 'employee_portal') {
-      setCurrentView('employee_portal');
-    }
-  }, [isLoading, isAuthLoading, currentUserRole, currentView, setCurrentView]);
+  // الموظف في بوابته دائماً، والمدير لا يدخلها إلا بتبديل الجلسة (openEmployeeChoice).
+  // الشاشة المعروضة تُشتق من الدور، فلا يفتح أي مسار (F2 أو إشعار أو setCurrentView) شاشة مدير لموظف.
+  const isAdmin = currentUserRole === 'admin';
+  const view: ViewMode = !isAdmin ? 'employee_portal' : currentView === 'employee_portal' ? 'dashboard' : currentView;
+  const [isEmployeeChoiceOpen, setIsEmployeeChoiceOpen] = useState(false);
+  const [isSwitching, setIsSwitching] = useState(false);
 
   // Entries CRUD
   const { handleAddEntry, handleUpdateEntry, handleDeleteEntry } = useEntries(
@@ -292,12 +291,24 @@ function AppContent() {
 
   // Wrapper functions to provide required parameters from App.tsx
   const handleLoginAsEmployeeWrapper = useCallback(async (employeeId: string, pin: string): Promise<boolean> => {
-    const ok = await loginAsEmployee(employeeId, pin, employees, settings || undefined);
-    if (ok) setCurrentView('employee_portal');
+    await flushSaves();
+    return loginAsEmployee(employeeId, pin, employees, settings || undefined);
+  }, [flushSaves, loginAsEmployee, employees, settings]);
+
+  // المدير يفتح شاشة موظف: تتبدل الجلسة في العملية الرئيسية ثم تُعاد الواجهة من البداية،
+  // فلا يبقى في الذاكرة أو في نافذة مفتوحة شيء من بيانات المدير.
+  const handleAdminSwitch = useCallback(async (employeeId: string): Promise<boolean> => {
+    if (!(await flushSaves())) return false;
+    const ok = await switchToEmployee(employeeId, employees);
+    if (ok) {
+      setIsSwitching(true);
+      window.location.reload();
+    }
     return ok;
-  }, [loginAsEmployee, employees, settings, setCurrentView]);
+  }, [flushSaves, switchToEmployee, employees]);
 
   const handleLoginAsAdminWrapper = useCallback(async (adminPin: string): Promise<boolean> => {
+    await flushSaves();
     const ok = await loginAsAdmin(adminPin, settings || undefined);
     if (ok) {
       setCurrentView('dashboard');
@@ -305,7 +316,7 @@ function AppContent() {
       await reloadAll();
     }
     return ok;
-  }, [loginAsAdmin, settings, setCurrentView, reloadAll]);
+  }, [flushSaves, loginAsAdmin, settings, setCurrentView, reloadAll]);
 
   // الخروج ثم إعادة تحميل الإعدادات حتى لا يبقى رمز المزامنة الحقيقي في ذاكرة الواجهة
   const handleLogoutAndReload = useCallback(async () => {
@@ -339,10 +350,10 @@ function AppContent() {
   // فيسجّل معاملات وتصفيات باسم الثاني، والعملية الرئيسية الآن ترفض ذلك.
   const handleVerifyEmployeePin = useCallback(async (employeeId: string, pin: string): Promise<boolean> => {
     if (currentUserRole === 'employee') {
-      return loginAsEmployee(employeeId, pin, employees, settings || undefined);
+      return handleLoginAsEmployeeWrapper(employeeId, pin);
     }
     return verifyEmployeePin(employeeId, pin, employees);
-  }, [verifyEmployeePin, loginAsEmployee, currentUserRole, employees, settings]);
+  }, [verifyEmployeePin, handleLoginAsEmployeeWrapper, currentUserRole, employees]);
 
   const handleChangeOwnPin = useCallback(
     async (currentPin: string, newPin: string): Promise<ChangePinResult> => {
@@ -370,6 +381,10 @@ function AppContent() {
     const adminOnlyViews: ViewMode[] = ['dashboard', 'employees', 'settlements', 'expenses', 'day_closing', 'settings', 'reports'];
     if (currentUserRole === 'employee' && adminOnlyViews.includes(view)) {
       openAuthModal('admin');
+      return;
+    }
+    if (view === 'employee_portal') {
+      if (isAdmin) setIsEmployeeChoiceOpen(true);
       return;
     }
     setCurrentView(view);
@@ -432,6 +447,16 @@ function AppContent() {
     filters?: ReportFilter[];
   } | null>(null);
 
+  // تبدّل صاحب الجلسة بلا إعادة تشغيل الواجهة (خروج، انتهاء، دخول): لا تنتقل نافذة أو بحث إلى الجلسة التالية
+  const sessionOwner = `${currentUserRole ?? ''}:${activeEmployeeId}`;
+  useEffect(() => {
+    setPrintableData(null);
+    setIsFastEntryOpen(false);
+    setIsEmployeeChoiceOpen(false);
+    setIsAuthModalOpen(false);
+    setSearchQuery('');
+  }, [sessionOwner, setIsFastEntryOpen, setIsAuthModalOpen, setSearchQuery]);
+
   const today = getTodayDateString();
   const isTodayClosed = dayClosings.some((closing: DayClosing) => closing.date === today);
   // الأيام المُقفلة (عند تفعيل القفل التلقائي): معاملاتها ومصروفاتها للعرض فقط
@@ -469,12 +494,8 @@ function AppContent() {
   const notificationCount = currentUserRole === 'employee' ? myPendingSettlementsCount : adminDuesCount;
 
   const handleOpenNotifications = useCallback(() => {
-    if (currentUserRole === 'employee') {
-      setCurrentView('employee_portal');
-    } else {
-      setCurrentView('settlements');
-    }
-  }, [currentUserRole, setCurrentView]);
+    if (isAdmin) setCurrentView('settlements');
+  }, [isAdmin, setCurrentView]);
 
   // Global F2 shortcut for instant Fast Entry Modal
   useEffect(() => {
@@ -493,10 +514,10 @@ function AppContent() {
     await updateSettings(newSettings);
   };
 
+  if (isLoading || isAuthLoading || isSwitching) {
+    return <SplashScreen language={settings?.language} />;
+  }
   if (!authSession || !settings) {
-    if (isLoading) {
-      return <SplashScreen language={settings?.language} />;
-    }
     return (
       <LandingPage
         settings={settings || {} as OfficeSettings}
@@ -518,7 +539,7 @@ function AppContent() {
       {/* Top Header Navbar */}
       <Header
         settings={settings}
-        currentView={currentView}
+        currentView={view}
         onNavigate={handleNavigateWithGuard}
         onOpenFastEntry={() => setIsFastEntryOpen(true)}
         todayRevenue={todayRevenue}
@@ -538,7 +559,7 @@ function AppContent() {
         {/* Navigation Sidebar (Only for Admin or when allowed) */}
         {currentUserRole === 'admin' && (
           <Sidebar
-            currentView={currentView}
+            currentView={view}
             onNavigate={handleNavigateWithGuard}
             todayEntriesCount={todayEntries.length}
             todayExpensesCount={todayExpenses.length}
@@ -564,7 +585,7 @@ function AppContent() {
               </div>
             }
           >
-          {currentView === 'dashboard' && (
+          {view === 'dashboard' && (
             <Dashboard
               entries={entries}
               expenses={expenses}
@@ -574,13 +595,13 @@ function AppContent() {
               settings={settings}
               isTodayClosed={isTodayClosed}
               isTodayLocked={lockedDates.has(today)}
-              onNavigate={setCurrentView}
+              onNavigate={handleNavigateWithGuard}
               onOpenFastEntry={() => setIsFastEntryOpen(true)}
               onDeleteEntry={handleDeleteEntry}
             />
           )}
 
-          {currentView === 'fast_entry' && (
+          {view === 'fast_entry' && (
             <div className="space-y-4">
               <div className="bg-white p-6 rounded-2xl border text-center space-y-3">
                 <h2 className="text-lg font-bold text-slate-900">{t('fastEntryWindowTitle')}</h2>
@@ -597,7 +618,7 @@ function AppContent() {
             </div>
           )}
 
-          {currentView === 'transactions' && (
+          {view === 'transactions' && (
             <TransactionsTable
               entries={entries}
               employees={employees}
@@ -620,7 +641,7 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'expenses' && (
+          {view === 'expenses' && (
             <ExpensesManager
               expenses={expenses}
               settings={settings}
@@ -630,7 +651,7 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'employees' && (
+          {view === 'employees' && (
             <EmployeesManager
               employees={employees}
               entries={entries}
@@ -643,7 +664,7 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'services' && (
+          {view === 'services' && (
             <ServicesManager
               services={services}
               entries={entries}
@@ -655,7 +676,7 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'day_closing' && (
+          {view === 'day_closing' && (
             <DayClosingManager
               entries={entries}
               expenses={expenses}
@@ -676,7 +697,7 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'reports' && (
+          {view === 'reports' && (
             <ReportsScreen
               entries={entries}
               expenses={expenses}
@@ -697,8 +718,9 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'employee_portal' && (
+          {view === 'employee_portal' && (
             <EmployeePortal
+              key={activeEmployeeId}
               activeEmployee={activeEmployee}
               employees={employees}
               services={services}
@@ -708,7 +730,6 @@ function AppContent() {
               settlements={settlements}
               isTodayClosed={isTodayClosed}
               currentRole={currentUserRole}
-              onSelectEmployee={selectActiveEmployee}
               onVerifyEmployeePin={handleVerifyEmployeePin}
               onAddEntry={handleAddEntry}
               onAddAttendance={addAttendance}
@@ -717,18 +738,12 @@ function AppContent() {
               onUpdateSettlement={updateSettlement}
               onChangePin={handleChangeOwnPin}
               onUpdatePrefs={handleUpdatePrefs}
-              onSwitchToAdmin={() => {
-                if (currentUserRole === 'employee') {
-                  openAuthModal('admin');
-                } else {
-                  setCurrentView('dashboard');
-                }
-              }}
+              onSwitchToAdmin={() => openAuthModal('admin')}
               onLogout={handleLogoutAndReload}
             />
           )}
 
-          {currentView === 'settlements' && (
+          {view === 'settlements' && (
             <SettlementsScreen
               settlements={settlements}
               entries={entries}
@@ -741,7 +756,7 @@ function AppContent() {
             />
           )}
 
-          {currentView === 'settings' && (
+          {view === 'settings' && (
             <SettingsManager
               settings={settings}
               onUpdateSettings={handleUpdateSettings}
@@ -763,15 +778,28 @@ function AppContent() {
       {/* Fast Entry Modal Overlay */}
       <Suspense fallback={null}>
         <FastEntryModal
+          key={sessionOwner}
           isOpen={isFastEntryOpen}
           onClose={() => setIsFastEntryOpen(false)}
-          employees={employees}
+          employees={isAdmin ? employees : employees.filter((e: Employee) => e.id === activeEmployeeId)}
           services={services}
           settings={settings}
           isTodayClosed={isTodayClosed}
           onAddEntry={handleAddEntry}
         />
       </Suspense>
+
+      {isAdmin && isEmployeeChoiceOpen && (
+        <EmployeeSwitcherModal
+          t={t}
+          employees={employees.filter((e: Employee) => e.isActive)}
+          activeEmployee={null}
+          onVerifyEmployeePin={handleVerifyEmployeePin}
+          onAdminSwitch={handleAdminSwitch}
+          onSwitchToAdmin={() => setIsEmployeeChoiceOpen(false)}
+          onClose={() => setIsEmployeeChoiceOpen(false)}
+        />
+      )}
 
       {/* P2P Local Network & Auth Modal Overlay */}
       <Suspense fallback={null}>
@@ -792,7 +820,7 @@ function AppContent() {
 
       {/* Printable Report Overlay */}
       <Suspense fallback={null}>
-        {printableData && (
+        {isAdmin && printableData && (
           <PrintableReport
             settings={settings}
             title={printableData.title}

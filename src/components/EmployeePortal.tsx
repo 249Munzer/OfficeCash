@@ -44,7 +44,6 @@ interface EmployeePortalProps {
   settlements: Settlement[];
   isTodayClosed: boolean;
   currentRole: 'admin' | 'employee' | null;
-  onSelectEmployee: (empId: string) => void;
   onVerifyEmployeePin: (employeeId: string, pin: string) => Promise<boolean>;
   onAddEntry: (entry: {
     employeeId: string;
@@ -79,7 +78,6 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
   settlements,
   isTodayClosed,
   currentRole,
-  onSelectEmployee,
   onVerifyEmployeePin,
   onAddEntry,
   onAddAttendance,
@@ -357,8 +355,6 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
           t={t}
           employees={employees.filter((e) => e.isActive)}
           activeEmployee={activeEmployee}
-          currentRole={currentRole}
-          onSelectEmployee={onSelectEmployee}
           onVerifyEmployeePin={onVerifyEmployeePin}
           onSwitchToAdmin={onSwitchToAdmin}
           onLogout={onLogout}

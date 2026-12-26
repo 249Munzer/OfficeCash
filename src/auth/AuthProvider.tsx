@@ -39,9 +39,7 @@ import { makeT } from '../lib/i18n';
  * @property {'admin'|'employee'|null} role - دور المستخدم
  * @property {string} activeEmployeeId - معرف الموظف النشط
  * @property {Function} setSession - تعيين الجلسة يدوياً
- * @property {Function} setRole - تعيين الدور يدوياً
- * @property {Function} setActiveEmployeeId - تعيين الموظف النشط يدوياً
- * @property {Function} selectActiveEmployee - اختيار موظف (يحدث activeEmployeeId)
+ * @property {Function} switchToEmployee - المدير يفتح شاشة موظف بلا رمزه (تنتهي جلسة المدير)
  * @property {Function} loginAsEmployee - دخول موظف بـ PIN (يتحقق عبر verifyCredential)
  * @property {Function} verifyEmployeePin - تحقق PIN موظف بدون تسجيل دخول
  * @property {Function} loginAsAdmin - دخول مدير بـ PIN
@@ -74,9 +72,8 @@ interface AuthContextValue {
   role: 'admin' | 'employee' | null;
   activeEmployeeId: string;
   setSession: (session: AuthSession | null) => void;
-  setRole: (role: 'admin' | 'employee' | null) => void;
-  setActiveEmployeeId: (id: string) => void;
-  selectActiveEmployee: (empId: string) => void;
+  /** تنشئ جلسة الموظف في التخزين فقط؛ على المستدعي إعادة تحميل الواجهة حتى لا يبقى فيها شيء من بيانات المدير */
+  switchToEmployee: (employeeId: string, employees: Employee[]) => Promise<boolean>;
   loginAsEmployee: (
     employeeId: string,
     pin: string,
@@ -123,22 +120,17 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
   showInfo,
 }) => {
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [role, setRole] = useState<'admin' | 'employee' | null>(null);
-  const [activeEmployeeId, setActiveEmployeeId] = useState<string>('');
   const [isAuthLoading, setIsAuthLoading] = useState(true);
+  // الدور والموظف المعروض من الجلسة نفسها دائماً، فلا يختلفان عن صاحب الجلسة في العملية الرئيسية
+  const role = session?.role ?? null;
+  const activeEmployeeId = session?.role === 'employee' ? session.employeeId || '' : '';
 
   // تحميل الجلسة المخزنة عند بدء التشغيل
   useEffect(() => {
     async function loadSession() {
       try {
         const stored = await loadAuthSessionElectron();
-        if (stored) {
-          setSession(stored);
-          setRole(stored.role);
-          if (stored.role === 'employee') {
-            setActiveEmployeeId(stored.employeeId || '');
-          }
-        }
+        if (stored) setSession(stored);
       } catch (error) {
         console.error('Failed to load auth session:', error);
       } finally {
@@ -157,11 +149,12 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     const check = async () => {
       try {
         const current = await loadAuthSessionElectron();
-        if (!cancelled && !current) {
+        if (cancelled) return;
+        if (!current) {
           setSession(null);
-          setRole(null);
-          setActiveEmployeeId('');
           if (showInfo) showInfo(makeT()('sessionExpired'), 5000);
+        } else if (current.role !== session.role || current.employeeId !== session.employeeId) {
+          setSession(current);
         }
       } catch {
         // خطأ مؤقت في IPC: نعيد المحاولة في الدورة التالية
@@ -176,13 +169,6 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       window.removeEventListener('focus', onFocus);
     };
   }, [session, showInfo]);
-
-  const selectActiveEmployee = useCallback((empId: string) => {
-    setActiveEmployeeId(empId);
-    if (typeof window !== 'undefined') {
-      window.localStorage.setItem('active_employee_id', empId);
-    }
-  }, []);
 
   // حماية من التخمين: قفل مؤقت متزايد بعد محاولات خاطئة متتالية (لكل حساب على حدة)
   const notifyLocked = useCallback(
@@ -209,14 +195,6 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     [notifyLocked]
   );
 
-  // تطبيق جلسة أنشأتها العملية الرئيسية على حالة الواجهة
-  const applySession = useCallback((next: AuthSession) => {
-    setSession(next);
-    setRole(next.role);
-    // لا نُبقي موظفاً مختاراً من جلسة سابقة على بوابة الموظف بعد دخول المدير
-    setActiveEmployeeId(next.role === 'employee' ? next.employeeId || '' : '');
-  }, []);
-
   const loginAsEmployee = useCallback(
     async (
       employeeId: string,
@@ -235,7 +213,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           notifyLocked(result.lockedMs, settings);
           return false;
         }
-        applySession(result.session);
+        setSession(result.session);
         return true;
       }
 
@@ -261,11 +239,9 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       });
       await saveAuthSessionElectron(nextSession);
       setSession(nextSession);
-      setRole('employee');
-      setActiveEmployeeId(targetEmp.id);
       return true;
     },
-    [throttled, notifyLocked, applySession]
+    [throttled, notifyLocked]
   );
 
   const loginAsAdmin = useCallback(
@@ -277,7 +253,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
           notifyLocked(result.lockedMs, settings);
           return false;
         }
-        applySession(result.session);
+        setSession(result.session);
         return true;
       }
 
@@ -304,12 +280,23 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       });
       await saveAuthSessionElectron(nextSession);
       setSession(nextSession);
-      setRole('admin');
-      // لا نُبقي موظفاً مختاراً من جلسة سابقة على بوابة الموظف بعد دخول المدير
-      setActiveEmployeeId('');
       return true;
     },
-    [throttled, notifyLocked, applySession]
+    [throttled, notifyLocked]
+  );
+
+  const switchToEmployee = useCallback(
+    async (employeeId: string, employees: Employee[]): Promise<boolean> => {
+      const desktop = desktopAuth();
+      if (desktop) return (await desktop.authSwitchToEmployee(employeeId)).ok;
+      const target = employees.find((emp) => emp.id === employeeId && emp.isActive);
+      if (!target || session?.role !== 'admin') return false;
+      await saveAuthSessionElectron(
+        createSession({ role: 'employee', officeName: session.officeName, employeeId: target.id, employeeName: target.name })
+      );
+      return true;
+    },
+    [session]
   );
 
   // التحقق من الرمز السري لموظف دون إنشاء جلسة (يُستخدم عند تبديل الحساب من بوابة الموظف)
@@ -412,8 +399,6 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
     if (desktop) await desktop.authLogout();
     else await saveAuthSessionElectron(null);
     setSession(null);
-    setRole(null);
-    setActiveEmployeeId('');
     if (showInfo) showInfo('تم تسجيل الخروج بنجاح');
   }, [showInfo]);  const createOffice = useCallback(
     async (data: OfficeRegistrationInput): Promise<CreateOfficeResult> => {
@@ -455,14 +440,13 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
         if (desktop) {
           const result = await desktop.authCreateOffice(newSettings);
           if (!result.ok || !result.session) return { ok: false, error: result.error || 'storage' };
-          applySession(result.session);
+          setSession(result.session);
           return { ok: true, officeName: newSettings.officeName };
         }
 
         const nextSession = createSession({ role: 'admin', officeName: newSettings.officeName });
         await saveAuthSessionElectron(nextSession);
         setSession(nextSession);
-        setRole('admin');
 
         await saveSettingsElectron(newSettings);
 
@@ -482,9 +466,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       role,
       activeEmployeeId,
       setSession,
-      setRole,
-      setActiveEmployeeId,
-      selectActiveEmployee,
+      switchToEmployee,
       loginAsEmployee,
       verifyEmployeePin,
       loginAsAdmin,
@@ -493,7 +475,7 @@ export const AuthProvider: React.FC<AuthProviderOptions & { children: React.Reac
       logout,
       createOffice,
     }),
-    [session, isAuthLoading, role, activeEmployeeId, selectActiveEmployee, loginAsEmployee, verifyEmployeePin, loginAsAdmin, verifySecurityAnswers, resetAdminPin, logout, createOffice]
+    [session, isAuthLoading, role, activeEmployeeId, switchToEmployee, loginAsEmployee, verifyEmployeePin, loginAsAdmin, verifySecurityAnswers, resetAdminPin, logout, createOffice]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

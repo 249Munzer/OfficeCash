@@ -12,6 +12,7 @@
  */
 
 const crypto = require('crypto');
+const { SYNC_CODE_MASK } = require('./sync-data');
 
 const PBKDF2_ITERATIONS = 150000;
 const LEGACY_APP_SALT = 'OfficeCash-2026-Secure-Salt-v1';
@@ -179,6 +180,23 @@ class AuthGate {
     };
     this.db.prepare('INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)').run('authSession', JSON.stringify(session));
     return session;
+  }
+
+  /**
+   * المدير يسلّم الجهاز لموظف: تنتهي جلسة المدير وتبدأ جلسة الموظف بلا رمزه.
+   * الرجوع إلى لوحة المدير يحتاج رمز المدير من جديد.
+   */
+  switchToEmployee(employeeId) {
+    if (!this.isAdmin()) throw new ForbiddenError('switchToEmployee');
+    const emp = typeof employeeId === 'string' ? this.db.prepare('SELECT id, name, isActive FROM employees WHERE id = ?').get(employeeId) : null;
+    if (!emp || !emp.isActive) return { ok: false, lockedMs: 0 };
+    return { ok: true, session: this.startSession('employee', { employeeId: emp.id, employeeName: emp.name }) };
+  }
+
+  /** حالة المزامنة كما تُرسل للواجهة: الرمز الحقيقي للمدير فقط (أو قبل إنشاء المكتب). */
+  maskSyncState(state) {
+    if (!state.code || !this.officeExists() || this.isAdmin()) return state;
+    return { ...state, code: SYNC_CODE_MASK };
   }
 
   endSession() {

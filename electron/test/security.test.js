@@ -604,3 +604,47 @@ test('stored attendance with malformed breaks reads safely and is left as it is'
   assert.deepEqual(read.e, [{ start: '12:00' }, { start: '13:00', end: '13:30' }]);
   assert.equal(db.prepare("SELECT breaks FROM attendance WHERE id = 'e'").get().breaks, cases.e);
 });
+
+// ===== قفل لوحة المدير: الانتقال إلى شاشة موظف =====
+const { AuthGate, hashCredential } = require('../auth');
+
+function setupGate(role, extra) {
+  const db = setup();
+  const syncData = createSyncData(db);
+  syncData.writeSettings({ officeName: 'O', adminPasswordPin: hashCredential('4826'), networkSyncCode: 'P2P-REAL-CODE' });
+  T.upsertRows(db, 'employees', [{ id: 'emp-off', name: 'Off', username: 'off', passwordPin: 'x', isActive: false }]);
+  const gate = new AuthGate({ db, readSettings: syncData.readSettings });
+  if (role) gate.startSession(role, extra);
+  return { db, gate };
+}
+
+test('admin switches to an active employee without their PIN and loses admin rights', () => {
+  const { gate } = setupGate('admin');
+  const result = gate.switchToEmployee('emp-a');
+  assert.equal(result.ok, true);
+  const session = gate.current();
+  assert.deepEqual([session.role, session.employeeId, session.employeeName, session.officeName], ['employee', 'emp-a', 'A', 'O']);
+  forbidden(() => gate.requireAdmin('anything'));
+});
+
+test('switching to a missing or inactive employee keeps the admin session', () => {
+  const { gate } = setupGate('admin');
+  for (const id of ['emp-off', 'nobody', undefined, 5, { id: 'emp-a' }]) assert.equal(gate.switchToEmployee(id).ok, false);
+  assert.equal(gate.isAdmin(), true);
+});
+
+test('only an admin session may use the PIN-free switch', () => {
+  forbidden(() => setupGate(null).gate.switchToEmployee('emp-a'));
+  const { gate } = setupGate('employee', { employeeId: 'emp-a', employeeName: 'A' });
+  forbidden(() => gate.switchToEmployee('emp-b'));
+  assert.equal(gate.current().employeeId, 'emp-a');
+});
+
+test('the sync state sent to the window hides the real code from everyone but the admin', () => {
+  const { gate } = setupGate('employee', { employeeId: 'emp-a' });
+  const state = { code: 'P2P-REAL-CODE', peers: [], peerCount: 0 };
+  assert.equal(gate.maskSyncState(state).code, SYNC_CODE_MASK);
+  assert.equal(gate.maskSyncState({ ...state, code: '' }).code, '');
+  gate.startSession('admin');
+  assert.equal(gate.maskSyncState(state).code, 'P2P-REAL-CODE');
+});

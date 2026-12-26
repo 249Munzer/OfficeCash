@@ -94,6 +94,7 @@ declare global {
       saveSettings: (settings: Partial<OfficeSettings>) => Promise<boolean>;
       authLoginAdmin: (pin: string) => Promise<DesktopLoginResult>;
       authLoginEmployee: (employeeId: string, pin: string) => Promise<DesktopLoginResult>;
+      authSwitchToEmployee: (employeeId: string) => Promise<DesktopLoginResult>;
       authVerifyEmployeePin: (employeeId: string, pin: string) => Promise<{ ok: boolean; lockedMs: number }>;
       authChangeEmployeePin: (
         currentPin: string,

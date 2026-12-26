@@ -95,7 +95,7 @@ syncEngine = new SyncEngine({
 });
 syncEngine.onStatusChange = (status) => {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.webContents.send('sync:status', status);
+    mainWindow.webContents.send('sync:status', gate.maskSyncState(status));
   }
 };
 
@@ -256,6 +256,9 @@ function setupAuthHandlers() {
     if (upgradable) mutate(() => T.upsertRows(db, 'employees', [{ ...emp, passwordPin: hashCredential(pin) }]));
     return { ok: true, session: gate.startSession('employee', { employeeId: emp.id, employeeName: emp.name }) };
   });
+
+  // المدير يفتح شاشة موظف: تنتهي جلسته هنا، والرجوع إليها برمز المدير
+  handle('auth:switchToEmployee', (employeeId) => gate.switchToEmployee(employeeId));
 
   // تحقق من رمز موظف دون إنشاء جلسة (تبديل الحساب من بوابة الموظف)
   handle('auth:verifyEmployeePin', (employeeId, pin) => {
@@ -455,13 +458,13 @@ function setupIpcHandlers() {
   });
 
   // حالة مزامنة الشبكة المحلية
-  handle('db:syncGetState', () => syncEngine.getState());
+  handle('db:syncGetState', () => gate.maskSyncState(syncEngine.getState()));
 
   // الانضمام لشبكة مكتب قائمة: يمسح بيانات الجهاز ويتبنّى بيانات المضيف، لذا يتطلب
   // جهازاً بلا مكتب أو مديراً مسجّلاً (مع نسخة احتياطية قبل التبنّي).
   handle('db:syncSetState', async (code) => {
     if (gate.officeExists() && !gate.isAdmin()) {
-      return { ...syncEngine.getState(), join: { ok: false, error: 'forbidden' } };
+      return { ...gate.maskSyncState(syncEngine.getState()), join: { ok: false, error: 'forbidden' } };
     }
     const previousCode = readSettings().networkSyncCode || '';
     const join = await syncEngine.beginJoin(code);
