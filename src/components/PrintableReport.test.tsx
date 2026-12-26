@@ -138,6 +138,19 @@ describe('PrintableReport sheet', () => {
     expect(paper().textContent).toContain(t.filterAllHistory);
   });
 
+  it('states an incomplete period as it was chosen', () => {
+    for (const [start, end, text] of [
+      ['2026-12-01', '', 'من 1 ديسمبر 2026'],
+      ['', '2026-12-26', 'حتى 26 ديسمبر 2026'],
+      ['', '', 'غير محددة'],
+    ]) {
+      const { unmount } = show({ period: { start, end }, entries: end ? [entry('2026-12-03', '09:00', 1)] : [] });
+      expect(paper().textContent).toContain(`${t.periodLabel}: ${text}`);
+      expect(paper().textContent).not.toContain(t.filterAllHistory);
+      unmount();
+    }
+  });
+
   it('names the active filters, and leaves out what belongs to the whole office', () => {
     const employees = [{ id: 'e1', name: 'أحمد', isActive: true, createdAt: '2026-01-01', commissionRate: 0.1 } as unknown as Employee];
     const full = { period: day, entries: [entry('2026-12-25', '09:00', 50)], expenses: [expense('2026-12-25', '10:00', 20)], employees };

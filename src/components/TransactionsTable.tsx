@@ -44,7 +44,7 @@ import {
 import { makeT, translations, validationMessage } from '../lib/i18n';
 import { entryServiceName } from '../lib/adHoc';
 import { DATE, exportToExcel, MONEY_TOTAL, TEXT, TIME } from '../lib/exportExcel';
-import { oldestFirst } from '../lib/reportGroups';
+import { latestEntry, oldestFirst } from '../lib/reportGroups';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
@@ -181,11 +181,16 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
 
   const handlePrint = () => {
     const filters: ReportFilter[] = [];
+    // السجل المختار حُذف: اسمه كما حفظته معاملاته
+    const savedName = (key: 'employeeId' | 'serviceId', id: string, nameOf: (entry: FinancialEntry) => string) => {
+      const own = filteredEntries.length > 0 ? filteredEntries : entries.filter((e) => e[key] === id);
+      return (own.length > 0 && nameOf(latestEntry(own))) || '—';
+    };
     if (selectedEmployeeId !== 'all') {
-      filters.push({ label: t('employee'), value: employees.find((e) => e.id === selectedEmployeeId)?.name ?? '—' });
+      filters.push({ label: t('employee'), value: employees.find((e) => e.id === selectedEmployeeId)?.name ?? savedName('employeeId', selectedEmployeeId, (e) => e.employeeName) });
     }
     if (selectedServiceId !== 'all') {
-      filters.push({ label: t('service'), value: services.find((s) => s.id === selectedServiceId)?.name ?? '—' });
+      filters.push({ label: t('service'), value: services.find((s) => s.id === selectedServiceId)?.name ?? savedName('serviceId', selectedServiceId, (e) => entryServiceName(e, lang)) });
     }
     if (selectedPaymentMethod !== 'all') {
       filters.push({ label: t('paymentMethod'), value: getPaymentMethodLabel(selectedPaymentMethod as PaymentMethod, lang) });

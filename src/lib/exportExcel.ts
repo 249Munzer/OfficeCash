@@ -45,7 +45,7 @@ export function exportToExcel(settings: OfficeSettings, report: ExcelExport): vo
     rows,
   });
 
-  const dates = period ? [...new Set([period.start, period.end])] : [getTodayDateString()];
+  const dates = period ? [...new Set([period.start, period.end])].filter(Boolean) : [getTodayDateString()];
   const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   const link = document.createElement('a');
   link.href = url;

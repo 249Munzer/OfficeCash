@@ -89,8 +89,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
   const isPartial = filters.length > 0;
   const expenses = isPartial ? [] : oldestFirst(givenExpenses);
   const dates = [...entries, ...expenses].map((row) => row.date).sort();
-  const period =
-    givenPeriod?.start && givenPeriod.end ? givenPeriod : dates.length > 0 ? { start: dates[0], end: dates[dates.length - 1] } : null;
+  const period = givenPeriod ?? (dates.length > 0 ? { start: dates[0], end: dates[dates.length - 1] } : null);
   // الفترة أكثر من يوم: يظهر تاريخ كل حركة
   const multiDay = !!period && period.start !== period.end;
   const closing = isPartial || multiDay ? undefined : dayClosings.find((c) => c.date === period?.start);

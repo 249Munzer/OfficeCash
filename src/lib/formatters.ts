@@ -10,7 +10,7 @@
  * @module lib/formatters
  */
 import { PaymentMethod } from '../types';
-import { Language } from './i18n';
+import { getTranslation, Language } from './i18n';
 
 /** العملة الافتراضية الموحّدة للمكتب الجديد والتنسيقات */
 export const DEFAULT_CURRENCY = 'ر.س';
@@ -85,14 +85,18 @@ export function formatShortDate(dateStr: string, lang: Language = 'ar'): string 
   }).format(date);
 }
 
+/** فترة بتاريخيها، أو بما حُدد منهما */
+export function formatPeriod(from: string, to: string, lang: Language = 'ar'): string {
+  if (!from && !to) return getTranslation(lang, 'periodUnset');
+  if (!to) return getTranslation(lang, 'periodFrom', { date: formatShortDate(from, lang) });
+  if (!from) return getTranslation(lang, 'periodUntil', { date: formatShortDate(to, lang) });
+  return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
+}
+
 /**
  * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
  * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
  */
-export function formatPeriod(from: string, to: string, lang: Language = 'ar'): string {
-  return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
-}
-
 export function shortName(fullName: string): string {
   const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length <= 2) return parts.join(' ');
