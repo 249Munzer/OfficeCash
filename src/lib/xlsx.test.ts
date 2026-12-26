@@ -99,6 +99,10 @@ describe('buildXlsx', () => {
     };
     expect(styleOf('=1+1').getAttribute('quotePrefix')).toBe('1');
     expect(styleOf('  @SUM(A1)').getAttribute('quotePrefix')).toBe('1');
+    // محارف التحكم تُحذف من الملف، فلا تخفي ما بعدها
+    for (const hidden of ['\u0001=1+1', '\u0000\u001f=2+2', '\ufffe\uffff=3']) {
+      expect(styleOf(hidden).getAttribute('quotePrefix')).toBe('1');
+    }
     expect(styleOf('تجديد').getAttribute('quotePrefix')).toBeNull();
   });
 

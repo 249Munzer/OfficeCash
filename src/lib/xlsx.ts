@@ -41,12 +41,14 @@ const PACKAGE_NS = 'http://schemas.openxmlformats.org/package/2006';
 
 // ===== النص =====
 
+/** يحذف المحارف التي لا يقبلها XML */
+function stripControls(value: string): string {
+  // eslint-disable-next-line no-control-regex
+  return value.replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '');
+}
+
 function xmlText(value: string): string {
-  return value
-    .slice(0, MAX_CELL_LENGTH)
-    .replace(/\r\n?/g, '\n')
-    // eslint-disable-next-line no-control-regex
-    .replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g, '')
+  return stripControls(value.slice(0, MAX_CELL_LENGTH).replace(/\r\n?/g, '\n'))
     // Excel يفك ‎_xHHHH_‎ داخل النص إلى حرف
     .replace(/_(?=x[0-9a-f]{4}_)/gi, '_x005F_')
     .replace(/&/g, '&amp;')
@@ -179,7 +181,9 @@ function sheetXml({ title, subtitle, totalLabel, rtl, columns, rows }: XlsxRepor
 
   const body = rows.map((row, r) => {
     const cells = columns.map((column, c) => {
-      const value = cellValue(row[c], column.type);
+      const raw = row[c];
+      // ما يُفحص هو ما يُكتب: محرف محذوف أول النص لا يخفي علامة المعادلة
+      const value = cellValue(typeof raw === 'string' ? stripControls(raw) : raw, column.type);
       if (typeof value === 'number') sums[c] += value;
       if (value !== null) widths[c] = Math.max(widths[c], displayLength(value, column.type) * 1.1 + 3);
       const looksLikeFormula = typeof value === 'string' && /^[\s"']*[=+\-@]/.test(value);
