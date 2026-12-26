@@ -150,6 +150,11 @@ export function desktopAuth() {
   return isElectron() && typeof window.electronAPI!.authLoginAdmin === 'function' ? window.electronAPI! : null;
 }
 
+/** رفض تغيير سند صُرف (من جهاز آخر أو شاشة لم تُحدَّث) */
+export function isSettlementPaidError(err: unknown): boolean {
+  return String(err instanceof Error ? err.message : err ?? '').includes('SETTLEMENT_PAID:');
+}
+
 /** رسالة رفض الصلاحية كما ترسلها العملية الرئيسية */
 export function isForbiddenError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err ?? '');

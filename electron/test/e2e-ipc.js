@@ -271,6 +271,13 @@ async function main() {
     const v1 = await vouchersOf(D1);
     record('E2E-55', 'day close keeps the paid settlement and the sum equals the commission', JSON.stringify(v1.map((s) => [s.amount, s.status])) === '[[250,"paid"],[1,"pending"],[24,"pending"]]' && (await closeRows(D1)).length === 0, JSON.stringify(v1.map((s) => [s.id, s.amount, s.status])));
 
+    const paidRow = v1[0];
+    const undo = [];
+    for (const over of [{ status: 'pending', adminConfirmedAt: null }, { status: 'confirmed' }, { amount: 5 }, { adminConfirmedAt: new Date().toISOString() }]) undo.push(await save('settlements', { ...paidRow, ...over }));
+    undo.push(await api(`replaceSettlements([])`), await api(`deleteRecord('settlements', '${paidRow.id}')`));
+    const paidNow = (await vouchersOf(D1))[0];
+    record('E2E-59', 'an admin command cannot undo, change or repeat a payout', undo.every((x) => !x.ok && /SETTLEMENT_PAID/.test(x.error)) && JSON.stringify(paidNow) === JSON.stringify(paidRow), undo.map((x) => x.error || 'saved').join(' | '));
+
     // سند محفوظ من إصدار سابق بمعرّف يسبق دوره: الإقفال لا يستبدله
     await save('entries', entry({ id: 'old-1', date: D3, amount: 1000 }));
     await save('settlements', { ...first, id: `set-emp-a-${D3}-1`, periodStart: D3, periodEnd: D3, status: 'paid' });

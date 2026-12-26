@@ -1,7 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { SettlementsScreen } from './SettlementsScreen';
 import { ToastProvider } from './Toast/ToastProvider';
+import { ToastContainer } from './Toast/ToastContainer';
 import { translations } from '../lib/i18n';
 import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, Settlement } from '../types';
 import { getDateStringFrom, getTodayDateString } from '../lib/formatters';
@@ -64,6 +65,7 @@ const ui = (over: Partial<Props> = {}) => (
       onAddSettlement={vi.fn()}
       {...over}
     />
+    <ToastContainer />
   </ToastProvider>
 );
 
@@ -199,6 +201,21 @@ describe('SettlementsScreen — history', () => {
     expect(onUpdate).not.toHaveBeenCalled();
     fireEvent.click(await screen.findByRole('button', { name: ar.markPaidBtn }));
     expect(onUpdate.mock.calls[0][0]).toMatchObject({ id: 'V-1', status: 'paid', adminConfirmedAt: expect.any(String) });
+  });
+
+  it('announces a payout only once the database accepted it', async () => {
+    const done = ar.disbursementConfirmedToast.replace('{voucher}', 'V-1');
+    const pay = async (saved: boolean) => {
+      const { unmount } = render(ui({ settlements: [settlement('V-1')], onUpdateSettlement: vi.fn().mockResolvedValue(saved) }));
+      fireEvent.click(screen.getByRole('button', { name: ar.confirmDisbursementBtn }));
+      fireEvent.click(await screen.findByRole('button', { name: ar.markPaidBtn }));
+      await act(async () => {});
+      const announced = screen.queryByText(done) !== null;
+      unmount();
+      return announced;
+    };
+    expect(await pay(false)).toBe(false);
+    expect(await pay(true)).toBe(true);
   });
 
   it('paid voucher offers no payout', () => {

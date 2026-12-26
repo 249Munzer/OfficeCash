@@ -9,6 +9,34 @@
 const { ForbiddenError } = require('./auth');
 const { encodeRow, readBreaks } = require('./tables');
 
+/** السند المصروف نقد خرج من الصندوق: لا يعود معلّقاً ولا يتغيّر، من أي دور وأي شاشة قديمة. */
+class SettlementPaidError extends Error {
+  constructor(id) {
+    super(`SETTLEMENT_PAID:${id}`);
+    this.code = 'SETTLEMENT_PAID';
+  }
+}
+
+/**
+ * يرفض أي تغيير على سند مصروف (ومنه صرفه مرة ثانية من شاشة لم تُحدَّث). المزامنة لا تمر من هنا (mergeSettlement).
+ * الاستيراد يستعيد النسخة كاملة، فلا يمر من هنا أيضاً.
+ */
+function assertSettlementWrite(db, row) {
+  const existing = row && typeof row.id === 'string' ? getRow(db, 'settlements', row.id) : null;
+  if (!existing || existing.status !== 'paid') return;
+  const next = encodeRow('settlements', row);
+  for (const f of Object.keys(next)) {
+    // createdAt الفارغ يملؤه الحفظ بوقته
+    if (f === 'updatedAt' || (f === 'createdAt' && existing.createdAt === null)) continue;
+    if (next[f] !== (existing[f] ?? null)) throw new SettlementPaidError(row.id);
+  }
+}
+
+/** حذف سند مصروف ثم إعادته معلّقاً هو نفس التراجع عن الصرف */
+function assertSettlementsKept(db, removedIds) {
+  for (const id of removedIds) if (getRow(db, 'settlements', id)?.status === 'paid') throw new SettlementPaidError(id);
+}
+
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** أكبر من خطأ جمع الكسور العشرية وأصغر بكثير من الهللة */
@@ -265,4 +293,4 @@ function validateRow(table, row) {
   if (table === 'financial_entries' && (typeof row.employeeId !== 'string' || !row.employeeId)) bad('employeeId');
 }
 
-module.exports = { assertEmployeeMayWrite, validateRow, InvalidRowError };
+module.exports = { assertEmployeeMayWrite, assertSettlementWrite, assertSettlementsKept, validateRow, InvalidRowError };

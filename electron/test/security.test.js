@@ -648,3 +648,36 @@ test('the sync state sent to the window hides the real code from everyone but th
   gate.startSession('admin');
   assert.equal(gate.maskSyncState(state).code, 'P2P-REAL-CODE');
 });
+
+// ===== السند المصروف نهائي =====
+const { assertSettlementWrite, assertSettlementsKept } = require('../permissions');
+
+test('a paid settlement never goes back or changes, whoever asks', () => {
+  const db = setup();
+  T.upsertRows(db, 'settlements', [settlement({ status: 'paid', adminConfirmedAt: '2026-12-25T08:00:00.000Z' })]);
+  const saved = T.listRows(db, 'settlements')[0];
+  const refused = (over) => assert.throws(() => assertSettlementWrite(db, { ...saved, ...over }), (e) => e.code === 'SETTLEMENT_PAID', JSON.stringify(over));
+  for (const over of [
+    { status: 'pending', adminConfirmedAt: null }, { status: 'confirmed' }, { amount: 5 }, { amount: 1, grossRevenue: 4 }, { voucherNo: 'SF-20261224-009' },
+    { employeeId: 'emp-b' }, { periodEnd: '2026-12-23' },
+    // شاشة قديمة تصرفه مرة ثانية
+    { adminConfirmedAt: '2026-12-26T08:00:00.000Z' },
+  ]) refused(over);
+  assertSettlementWrite(db, saved);
+});
+
+test('paying a pending or confirmed settlement still works', () => {
+  const db = setup();
+  for (const status of ['pending', 'confirmed']) {
+    T.upsertRows(db, 'settlements', [settlement({ id: `set-${status}`, status, voucherNo: 'SF-20261224-001' })]);
+    assertSettlementWrite(db, settlement({ id: `set-${status}`, status: 'paid', voucherNo: 'SF-20261224-001', adminConfirmedAt: '2026-12-25T08:00:00.000Z' }));
+  }
+});
+
+test('deleting or replacing the list cannot drop a paid settlement', () => {
+  const db = setup();
+  T.upsertRows(db, 'settlements', [settlement({ id: 'p', status: 'paid' }), settlement({ id: 'q' })]);
+  const paid = (fn) => assert.throws(fn, (e) => e.code === 'SETTLEMENT_PAID');
+  paid(() => assertSettlementsKept(db, ['p']));
+  assertSettlementsKept(db, ['q', 'missing']);
+});

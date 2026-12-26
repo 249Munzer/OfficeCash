@@ -8,7 +8,7 @@ const { createLogger } = require('./logger');
 const T = require('./tables');
 const { createSyncData, PRESERVED_ON_SAVE, SYNC_CODE_MASK } = require('./sync-data');
 const { createDataService } = require('./data-service');
-const { assertEmployeeMayWrite, validateRow } = require('./permissions');
+const { assertEmployeeMayWrite, assertSettlementWrite, assertSettlementsKept, validateRow } = require('./permissions');
 const { AuthGate, ForbiddenError, hashCredential, verifyCredential, normalizeAnswer, isValidSetupPin } = require('./auth');
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -136,7 +136,7 @@ function handle(channel, fn) {
         logger.warn(`${channel} rejected: day ${err.date} is closed`);
       } else if (err && err.code === 'FORBIDDEN') {
         logger.warn(`${channel} rejected: not permitted for the current session`);
-      } else if (err && err.code === 'INVALID_ROW') {
+      } else if (err && (err.code === 'INVALID_ROW' || err.code === 'SETTLEMENT_PAID')) {
         logger.warn(`${channel} rejected: ${err.message}`);
       } else {
         logger.error(`IPC ${channel} failed`, err);
@@ -157,8 +157,8 @@ function requireWrite(table, action, row) {
   validateRow(table, row);
   if (!EMPLOYEE_WRITABLE.has(table)) return gate.requireAdmin(action);
   gate.requireSession(action);
-  if (!gate.officeExists() || gate.isAdmin()) return;
-  assertEmployeeMayWrite(db, gate.current(), table, row);
+  if (gate.officeExists() && !gate.isAdmin()) assertEmployeeMayWrite(db, gate.current(), table, row);
+  if (table === 'settlements') assertSettlementWrite(db, row);
 }
 
 function registerTable(table, names) {
@@ -184,7 +184,13 @@ function registerTable(table, names) {
   if (names.replace) {
     handle(names.replace, (list) => {
       gate.requireAdmin(names.replace);
-      return mutate(() => T.replaceTable(db, table, Array.isArray(list) ? list : []));
+      const rows = Array.isArray(list) ? list : [];
+      if (table === 'settlements') {
+        const kept = new Set(rows.map((r) => r && r.id));
+        assertSettlementsKept(db, db.prepare('SELECT id FROM settlements').all().map((r) => r.id).filter((id) => !kept.has(id)));
+        rows.forEach((row) => assertSettlementWrite(db, row));
+      }
+      return mutate(() => T.replaceTable(db, table, rows));
     });
   }
 }
@@ -374,7 +380,9 @@ function setupIpcHandlers() {
   });
   handle('db:deleteRecord', (kind, id) => {
     gate.requireAdmin(`delete:${kind}`);
-    return mutate(() => T.deleteRows(db, T.tableForKind(kind), [id]));
+    const table = T.tableForKind(kind);
+    if (table === 'settlements') assertSettlementsKept(db, [id]);
+    return mutate(() => T.deleteRows(db, table, [id]));
   });
 
   // استيراد نسخة JSON: يتجاوز قفل الأيام (استعادة كاملة) بعد أخذ نسخة احتياطية

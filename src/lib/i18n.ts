@@ -200,6 +200,7 @@ const ar = {
   // قفل الأيام والحفظ
   saveErrorDayClosed: 'تعذّر الحفظ: يوم {date} مُقفل، ولا يمكن تعديل معاملاته أو مصروفاته أو حذفها.',
   saveErrorGeneric: 'تعذّر حفظ التغيير، وأُعيد تحميل البيانات من قاعدة البيانات.',
+  saveErrorSettlementPaid: 'هذا السند مصروف من قبل، فلم يتغيّر. حُدّثت القائمة.',
   saveErrorForbidden: 'ليست لديك صلاحية لهذا الإجراء. سجّل الدخول كمدير.',
   closedDayLocked: 'يوم مُقفل',
   closedDayCannotEdit: 'لا يمكن تعديل أو حذف معاملات يوم مُقفل.',
@@ -1146,6 +1147,7 @@ const en: Dict = {
   toastClosedSuccess: 'Today\'s financial period has been closed successfully',
   saveErrorDayClosed: 'Could not save: {date} is closed, so its transactions and expenses cannot be changed or deleted.',
   saveErrorGeneric: 'The change could not be saved; data was reloaded from the database.',
+  saveErrorSettlementPaid: 'This voucher was already paid, so nothing changed. The list has been refreshed.',
   saveErrorForbidden: 'You do not have permission for this action. Sign in as admin.',
   closedDayLocked: 'Closed day',
   closedDayCannotEdit: 'Transactions of a closed day cannot be edited or deleted.',

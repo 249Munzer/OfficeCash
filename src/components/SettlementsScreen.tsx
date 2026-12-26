@@ -36,7 +36,8 @@ interface SettlementsScreenProps {
   employees: Employee[];
   attendance: AttendanceRecord[];
   settings: OfficeSettings;
-  onUpdateSettlement: (settlement: Settlement) => void;
+  /** false = رُفض الحفظ، والرسالة تظهر من App */
+  onUpdateSettlement: (settlement: Settlement) => void | Promise<boolean>;
   onAddSettlement: (settlement: Settlement) => void;
   onUpdateEmployee: (employee: Employee) => void;
 }
@@ -118,15 +119,16 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
     return true;
   };
 
-  const handleConfirmPay = () => {
+  const handleConfirmPay = async () => {
     if (!payingSettlement) return;
-    onUpdateSettlement({
+    setPayingSettlement(null);
+    const saved = await onUpdateSettlement({
       ...payingSettlement,
       status: 'paid',
       adminConfirmedAt: new Date().toISOString(),
     });
-    showSuccess(t('disbursementConfirmedToast', { voucher: payingSettlement.voucherNo }));
-    setPayingSettlement(null);
+    // لا تُعلن الصرف قبل أن تقبله قاعدة البيانات: قد يكون السند صُرف من جهاز آخر
+    if (saved !== false) showSuccess(t('disbursementConfirmedToast', { voucher: payingSettlement.voucherNo }));
   };
 
   const periods: [SettlementPeriod, string][] = [

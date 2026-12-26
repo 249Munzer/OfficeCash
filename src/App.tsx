@@ -25,7 +25,7 @@ import { makeT } from './lib/i18n';
 import { findUnsettledDays } from './lib/settlement';
 import { findSalaryDues, payableSalaryCount } from './lib/salary';
 import { EmployeePrefs, applyEmployeePrefs, loadEmployeePrefs, saveEmployeePrefs } from './lib/employeePrefs';
-import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError } from './lib/electron-storage';
+import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError, isSettlementPaidError } from './lib/electron-storage';
 import type { OfficeRegistrationInput } from './lib/auth/registration';
 import { validateSession } from './lib/auth/session';
 import type { ChangePinResult } from './components/employee/MyAccount';
@@ -278,6 +278,7 @@ function AppContent() {
     const onSaveError = (event: Event) => {
       const detail = (event as CustomEvent<SaveErrorDetail>).detail;
       if (detail?.closedDate) showError(tr('saveErrorDayClosed', { date: detail.closedDate }));
+      else if (isSettlementPaidError(detail?.error)) showError(tr('saveErrorSettlementPaid'));
       else if (isForbiddenError(detail?.error)) showError(tr('saveErrorForbidden'));
       else showError(tr('saveErrorGeneric'));
     };

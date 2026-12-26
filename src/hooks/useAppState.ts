@@ -139,8 +139,8 @@ export function useAppState() {
   // كل عملية تحفظ السجل المعني فقط بدل استبدال الجدول كاملاً؛ استبدال الجدول من نسخة الواجهة
   // كان يحذف سجلات وصلت للتو من جهاز آخر ولم تُحمَّل في الواجهة بعد.
   // عند رفض العملية الرئيسية للكتابة (مثل يوم مُقفل) نعيد تحميل الحالة من القاعدة ونبلّغ الواجهة.
-  const persist = useCallback((task: () => Promise<void>) => {
-    saveChainRef.current = saveChainRef.current.then(task).catch(async (error) => {
+  const persist = useCallback((task: () => Promise<void>): Promise<boolean> => {
+    const saved = saveChainRef.current.then(task).then(() => true).catch(async (error) => {
       console.error('Failed to save data:', error);
       saveFailuresRef.current += 1;
       try {
@@ -151,7 +151,10 @@ export function useAppState() {
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent(SAVE_ERROR_EVENT, { detail: { error, closedDate: parseDayClosedError(error) } }));
       }
+      return false;
     });
+    saveChainRef.current = saved.then(() => undefined);
+    return saved;
   }, []);
 
   /** انتظار ما لم يُحفظ بعد قبل تبديل الجلسة، وإلا رفضته العملية الرئيسية بصلاحية الجلسة الجديدة. */
@@ -267,11 +270,12 @@ export function useAppState() {
     persist(() => upsertRecord('settlements', settlement));
   }, [persist]);
 
-  const updateSettlement = useCallback(async (settlement: Settlement) => {
+  /** يعيد false إن رُفض الحفظ (مثل سند صُرف من جهاز آخر) */
+  const updateSettlement = useCallback(async (settlement: Settlement): Promise<boolean> => {
     const next = settlementsRef.current.map((s) => (s.id === settlement.id ? settlement : s));
     settlementsRef.current = next;
     setSettlements(next);
-    persist(() => upsertRecord('settlements', settlement));
+    return persist(() => upsertRecord('settlements', settlement));
   }, [persist]);
 
   const resetToDemoData = useCallback(async () => {
