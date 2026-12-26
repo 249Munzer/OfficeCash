@@ -4,13 +4,13 @@
  */
 
 /**
- * دوال التنسيق المشتركة — عملات، تواريخ، أوقات، CSV، Strings التاريخ.
+ * دوال التنسيق المشتركة — عملات، تواريخ، أوقات، Strings التاريخ.
  * يستخدم `Intl.NumberFormat` و `Intl.DateTimeFormat` مع locale `ar-SA`/`en-US`.
  * يصدّر `DEFAULT_CURRENCY` للعملة الافتراضية الموحّدة.
  * @module lib/formatters
  */
 import { PaymentMethod } from '../types';
-import { Language } from './i18n';
+import { getTranslation, Language } from './i18n';
 
 /** العملة الافتراضية الموحّدة للمكتب الجديد والتنسيقات */
 export const DEFAULT_CURRENCY = 'ر.س';
@@ -23,15 +23,23 @@ export function uiLocale(lang: Language = 'ar'): string {
   return lang === 'en' ? 'en-US' : 'ar-SA-u-nu-latn-ca-gregory';
 }
 
-export function formatNumber(value: number, lang: Language = 'ar', maxFractionDigits = 2): string {
+export function formatNumber(value: number, lang: Language = 'ar', maxFractionDigits = 2, minFractionDigits = 0): string {
   return new Intl.NumberFormat(uiLocale(lang), {
-    minimumFractionDigits: 0,
+    minimumFractionDigits: minFractionDigits,
     maximumFractionDigits: maxFractionDigits,
   }).format(value || 0);
 }
 
+const THREE_DECIMAL_CURRENCIES = new Set(['د.ك', 'KWD', 'د.ب', 'BHD', 'ر.ع', 'OMR']);
+
+/** الخانات العشرية للعملة: ثلاث للدينار الكويتي والبحريني والريال العُماني، واثنتان لغيرها */
+export function currencyDecimals(currency: string = DEFAULT_CURRENCY): 2 | 3 {
+  return THREE_DECIMAL_CURRENCIES.has(currency.replace(/\s/g, '').replace(/\.$/, '').toUpperCase()) ? 3 : 2;
+}
+
 export function formatCurrency(amount: number, currency: string = DEFAULT_CURRENCY, lang: Language = 'ar'): string {
-  return `${formatNumber(amount, lang)} ${currency}`;
+  const decimals = currencyDecimals(currency);
+  return `${formatNumber(amount, lang, decimals, decimals === 3 ? 3 : 0)} ${currency}`;
 }
 
 /**
@@ -77,14 +85,18 @@ export function formatShortDate(dateStr: string, lang: Language = 'ar'): string 
   }).format(date);
 }
 
+/** فترة بتاريخيها، أو بما حُدد منهما */
+export function formatPeriod(from: string, to: string, lang: Language = 'ar'): string {
+  if (!from && !to) return getTranslation(lang, 'periodUnset');
+  if (!to) return getTranslation(lang, 'periodFrom', { date: formatShortDate(from, lang) });
+  if (!from) return getTranslation(lang, 'periodUntil', { date: formatShortDate(to, lang) });
+  return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
+}
+
 /**
  * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
  * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
  */
-export function formatPeriod(from: string, to: string, lang: Language = 'ar'): string {
-  return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
-}
-
 export function shortName(fullName: string): string {
   const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length <= 2) return parts.join(' ');
@@ -161,38 +173,4 @@ export function getPaymentMethodBadgeClass(method: PaymentMethod): string {
     default:
       return 'bg-slate-100 text-slate-800 border-slate-200';
   }
-}
-
-/**
- * Downloads a CSV file with UTF-8 BOM so Microsoft Excel correctly handles Arabic text
- */
-/**
- * خلية CSV آمنة: نص يبدأ برمز صيغة (= + - @) ينفّذه Excel عند فتح الملف، فنسبقه بفاصلة عليا.
- * وExcel بإعدادات تفصل بـ `;` قد يقسم الخلية من داخلها، فنحمي ما بعد الفواصل والأسطر أيضاً.
- * الأرقام لا تتغيّر حتى تبقى قابلة للجمع.
- */
-export function csvCell(cell: string | number | null | undefined): string {
-  let safe = String(cell ?? '');
-  if (typeof cell === 'string') {
-    safe = safe.replace(/([;\t\r\n][\s"']*)(?=[=+\-@])/g, "$1'");
-    if (/^[\s"']*[=+\-@]|^[\t\r\n]/.test(safe)) safe = `'${safe}`;
-  }
-  return `"${safe.replace(/"/g, '""')}"`;
-}
-
-export function exportToCSV(filename: string, headers: string[], rows: (string | number)[][]) {
-  const bom = '\uFEFF';
-  const csvContent = [
-    headers.map(csvCell).join(','),
-    ...rows.map(row => row.map(csvCell).join(',')),
-  ].join('\n');
-
-  const blob = new Blob([bom + csvContent], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const link = document.createElement('a');
-  link.setAttribute('href', url);
-  link.setAttribute('download', `${filename}.csv`);
-  document.body.appendChild(link);
-  link.click();
-  document.body.removeChild(link);
 }

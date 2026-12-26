@@ -1,6 +1,6 @@
 ﻿/**
  * إدارة المصروفات اليومية — إضافة مصروف (بيان، مبلغ، فئة، ملاحظات، تاريخ)،
- * عرض قائمة المصروفات وحذفها وتصديرها إلى CSV.
+ * عرض قائمة المصروفات وحذفها وتصديرها إلى Excel.
  * @component
  * @param {Object} props
  * @param {Expense[]} props.expenses - قائمة المصروفات
@@ -19,10 +19,11 @@ import {
   formatCurrency,
   getTodayDateString,
   getCurrentTimeString,
-  exportToCSV,
   formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations, validationMessage } from '../lib/i18n';
+import { DATE, exportToExcel, MONEY_TOTAL, TEXT, TIME } from '../lib/exportExcel';
+import { oldestFirst } from '../lib/reportGroups';
 import { validateAmount, validateStatement, FIELD_LIMITS } from '../lib/validation';
 import { ConfirmModal } from './ConfirmModal';
 import { useToast } from './Toast';
@@ -103,17 +104,21 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
 
   const totalExpenseAmount = expenses.reduce((sum, e) => sum + e.amount, 0);
 
-  const handleExportCSV = () => {
-    const headers = translations[lang].csvExpenseHeaders;
-    const rows = expenses.map((e) => [
+  const handleExportExcel = () => {
+    const rows = oldestFirst(expenses).map((e) => [
       e.date,
       e.time,
       e.category,
       e.statement,
       e.amount,
-      e.notes || '',
+      e.notes,
     ]);
-    exportToCSV(`${t('csvExpenseName')}_${getTodayDateString()}`, headers, rows);
+    exportToExcel(settings, {
+      name: t('exportExpenseName'),
+      headers: translations[lang].exportExpenseHeaders,
+      columns: [DATE, TIME, TEXT, TEXT, MONEY_TOTAL, TEXT],
+      rows,
+    });
   };
 
   return (
@@ -139,7 +144,7 @@ export const ExpensesManager: React.FC<ExpensesManagerProps> = ({
           </div>
 
           <button
-            onClick={handleExportCSV}
+            onClick={handleExportExcel}
             className="bg-slate-100 hover:bg-slate-200 text-slate-700 px-4 py-2.5 rounded-full text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer"
           >
             <Download className="w-4 h-4 text-emerald-600" />

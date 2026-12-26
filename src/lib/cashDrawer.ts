@@ -11,7 +11,7 @@
  * المصروفات القديمة بلا طريقة دفع تُعامل كنقد، لأنها الحالة الغالبة في المكاتب.
  * @module lib/cashDrawer
  */
-import { Expense, FinancialEntry } from '../types';
+import { DayClosing, Expense, FinancialEntry } from '../types';
 import { round2 } from './settlement';
 
 export function cashRevenueOf(entries: FinancialEntry[]): number {
@@ -45,4 +45,28 @@ export function reconcileDrawer(args: {
   const expectedCash = round2(openingCash + cashRevenue - cashExpenses);
   const physical = Number.isFinite(args.physicalCash) ? args.physicalCash : 0;
   return { openingCash, cashRevenue, cashExpenses, expectedCash, difference: round2(physical - expectedCash) };
+}
+
+export type ClosingState = 'open' | 'matched' | 'difference';
+
+/**
+ * حالة الصندوق كما يقولها الخط تحت الإجمالي. اليوم «مفتوح» أيضاً إن لم يُسجَّل عدّ للنقد عند إقفاله،
+ * أو تغيّرت أرقامه بعده: الإقفال عندها لا يخص الإجمالي المعروض. لذلك تُعاد المطابقة على الصفوف الحالية
+ * بالعدّ والرصيد المحفوظين، ولا تُصدَّق نتيجة الإقفال إلا إن خرجت نفسها.
+ */
+export function closingState(closing: DayClosing | undefined, entries: FinancialEntry[], expenses: Expense[]): ClosingState {
+  if (!closing || closing.cashDifference == null || closing.physicalCashDrawer == null) return 'open';
+  // إقفال قديم حُسب فرقه بلا طرح المصروفات، وكانت كلها نقدية
+  if (closing.cashExpenses == null && closing.totalExpenses > 0) return 'open';
+  const sum = (rows: { amount: number }[]) => rows.reduce((total, row) => total + row.amount, 0);
+  const same = (a: number, b: number) => Math.abs(a - b) < 0.0005;
+  const drawer = reconcileDrawer({ openingCash: closing.openingCash ?? 0, entries, expenses, physicalCash: closing.physicalCashDrawer });
+  const unchanged =
+    same(closing.cashDifference, drawer.difference) &&
+    (closing.expectedCash == null || same(closing.expectedCash, drawer.expectedCash)) &&
+    same(closing.totalRevenue, sum(entries)) &&
+    same(closing.totalCash, sum(entries.filter((e) => e.paymentMethod === 'cash'))) &&
+    same(closing.totalExpenses, sum(expenses));
+  if (!unchanged) return 'open';
+  return same(closing.cashDifference, 0) ? 'matched' : 'difference';
 }

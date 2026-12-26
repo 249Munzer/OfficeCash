@@ -29,6 +29,7 @@ import { clearAllData, deleteOffice, saveAuthSession, isForbiddenError } from '.
 import type { OfficeRegistrationInput } from './lib/auth/registration';
 import { validateSession } from './lib/auth/session';
 import type { ChangePinResult } from './components/employee/MyAccount';
+import type { ReportFilter, ReportPeriod } from './components/PrintableReport';
 import { AuthProvider, useAuthContext } from './auth/AuthProvider';
 
 // Components
@@ -427,6 +428,8 @@ function AppContent() {
     title: string;
     entries: FinancialEntry[];
     expenses?: Expense[];
+    period?: ReportPeriod;
+    filters?: ReportFilter[];
   } | null>(null);
 
   const today = getTodayDateString();
@@ -605,11 +608,13 @@ function AppContent() {
               onUpdateEntry={handleUpdateEntry}
               onDeleteEntry={handleDeleteEntry}
               lockedDates={lockedDates}
-              onPrintReport={() =>
+              onPrintReport={({ entries: shownEntries, period, filters, covers }) =>
                 setPrintableData({
                   title: t('printTransactionsReportTitle'),
-                  entries: entries.filter((entry: FinancialEntry) => entry.date === today),
-                  expenses: expenses.filter((expense: Expense) => expense.date === today),
+                  entries: shownEntries,
+                  expenses: expenses.filter((expense: Expense) => covers(expense.date)),
+                  period,
+                  filters,
                 })
               }
             />
@@ -665,6 +670,7 @@ function AppContent() {
                   title: t('dayClosingReportTitle', { date: formatShortDate(closing.date, settings.language) }),
                   entries: entries.filter((entry: FinancialEntry) => entry.date === closing.date),
                   expenses: expenses.filter((expense: Expense) => expense.date === closing.date),
+                  period: { start: closing.date, end: closing.date },
                 })
               }
             />
@@ -680,11 +686,12 @@ function AppContent() {
               settlements={settlements}
               settings={settings}
               onUpdateAttendance={updateAttendance}
-              onPrintReport={(_reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string) =>
+              onPrintReport={(_reportType: string, filteredEntries: FinancialEntry[], filteredExpenses: Expense[], title: string, period: ReportPeriod) =>
                 setPrintableData({
                   title: t('financialReportTitle', { title }),
                   entries: filteredEntries,
                   expenses: filteredExpenses,
+                  period,
                 })
               }
             />
@@ -791,6 +798,9 @@ function AppContent() {
             title={printableData.title}
             entries={printableData.entries}
             expenses={printableData.expenses}
+            period={printableData.period}
+            filters={printableData.filters}
+            dayClosings={dayClosings}
             onClosePrint={() => setPrintableData(null)}
               employees={employees}
               settlements={settlements}

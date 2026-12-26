@@ -154,6 +154,21 @@ describe('ReportsScreen', () => {
     expect(ids).toContain('month-card');
     expect(ids).not.toContain('prev-cash');
   });
+
+  it('tells the printed report which dates it covers', () => {
+    const { today, monthStart, todayEntry, expenses } = buildFixtures();
+    const onPrintReport = renderReports([todayEntry], expenses);
+    fireEvent.click(screen.getByText(ar.printReport));
+    fireEvent.click(screen.getByText(ar.last7Days));
+    fireEvent.click(screen.getByText(ar.printReport));
+    fireEvent.click(screen.getByText(ar.tabSettlement));
+    fireEvent.click(screen.getByText(ar.printReport));
+    const weekStart = new Date();
+    weekStart.setDate(weekStart.getDate() - 6);
+    expect(onPrintReport.mock.calls.map((call) => [call[4].start, call[4].end])).toEqual([[today, today], [getDateStringFrom(weekStart), today], [monthStart, today]]);
+    // التقرير الشهري باسمه، لا باسم الفلتر الذي لا يخصه
+    expect(onPrintReport.mock.calls[2][3]).toBe(ar.rangeMonth);
+  });
 });
 
 describe('ReportsScreen — attendance and salaries', () => {
@@ -162,7 +177,7 @@ describe('ReportsScreen — attendance and salaries', () => {
   const show = (over: Partial<React.ComponentProps<typeof ReportsScreen>> = {}) =>
     render(
       <ToastProvider>
-        <ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} onUpdateAttendance={vi.fn()} {...over} />
+        <ReportsScreen entries={[]} expenses={[]} employees={[employee]} services={[]} attendance={[]} settlements={[]} settings={settings} onUpdateAttendance={vi.fn()} onPrintReport={vi.fn()} {...over} />
       </ToastProvider>
     );
 

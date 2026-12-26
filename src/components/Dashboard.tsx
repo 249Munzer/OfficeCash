@@ -45,6 +45,7 @@ import {
   shortName,
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
+import { entryServiceName } from '../lib/adHoc';
 import { commissionTotalForEntries } from '../lib/settlement';
 import { ConfirmModal } from './ConfirmModal';
 import { Money } from './Money';
@@ -329,7 +330,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                         </span>
                       </td>
                       <td className="px-3 py-3.5 text-slate-700">
-                        <span className="block truncate max-w-[6rem]" title={entry.serviceName}>{entry.serviceName}</span>
+                        <span className="block truncate max-w-[6rem]" title={entryServiceName(entry, lang)}>{entryServiceName(entry, lang)}</span>
                       </td>
                       <td className="px-3 py-3.5 font-medium">
                         <span
@@ -353,7 +354,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       {!isTodayLocked && (
                         <td className="px-2 py-3.5 text-center">
                           <button
-                            onClick={() => setDeletingEntry({ id: entry.id, name: entry.serviceName })}
+                            onClick={() => setDeletingEntry({ id: entry.id, name: entryServiceName(entry, lang) })}
                             className="text-rose-500 hover:text-rose-700 font-bold px-2 py-1 rounded hover:bg-rose-50 cursor-pointer transition-colors"
                           >
                             {t('delete')}

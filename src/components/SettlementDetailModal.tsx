@@ -16,6 +16,7 @@ import {
   getPaymentMethodLabel,
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
+import { entryServiceName } from '../lib/adHoc';
 import { formatWorkedDuration, isMissingClockOut, workedMinutes } from '../lib/attendance';
 import { isSalarySettlement } from '../lib/salary';
 import { getTodayDateString } from '../lib/formatters';
@@ -167,7 +168,7 @@ export const SettlementDetailModal: React.FC<SettlementDetailModalProps> = ({
                 {entries.map((e) => (
                   <li key={e.id} className="py-2.5 flex items-center justify-between gap-3 text-sm">
                     <div className="min-w-0">
-                      <div className="font-bold text-slate-900 truncate" title={e.serviceName}>{e.serviceName}</div>
+                      <div className="font-bold text-slate-900 truncate" title={entryServiceName(e, lang)}>{entryServiceName(e, lang)}</div>
                       <div className="text-xs text-slate-500">
                         {formatTimeArabic(e.time, lang)} · {getPaymentMethodLabel(e.paymentMethod, lang)}
                       </div>

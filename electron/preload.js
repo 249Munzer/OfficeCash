@@ -77,8 +77,14 @@ try {
       return () => ipcRenderer.removeListener('p2p:state-updated', handler);
     },
 
-    // طباعة سريعة وفتح النوافذ
-    printReport: () => ipcRenderer.send('app:print'),
+    // معاينة التقرير المفتوح وحفظه PDF
+    reportPdf: () => ipcRenderer.invoke('report:pdf'),
+    saveReportPdf: () => ipcRenderer.invoke('report:savePdf'),
+    onReportEscape: (callback) => {
+      const handler = () => callback();
+      ipcRenderer.on('report:escape', handler);
+      return () => ipcRenderer.removeListener('report:escape', handler);
+    },
   });
   
   console.log('✅ Preload: electronAPI exposed successfully');
