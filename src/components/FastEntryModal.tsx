@@ -31,7 +31,7 @@ import { makeT, validationMessage } from '../lib/i18n';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { AD_HOC_SERVICE_ID } from '../lib/adHoc';
 import { playSuccessSound } from '../lib/audio';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { useToast } from './Toast';
 
 import { FieldCounter } from './FieldCounter';
@@ -172,19 +172,17 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.15 }}
             className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden"
           >
@@ -387,6 +385,6 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
         </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };

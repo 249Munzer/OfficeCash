@@ -6,7 +6,7 @@
 /**
  * مودال تأكيد عام — يستخدم للحذف، إغلاق اليوم، استعادة نسخة احتياطية، إلخ.
  * قابل للتخصيص: عنوان، رسالة، نصوص أزرار، نوع خطر (أحمر) أو عادي، لغة AR/EN.
- * متحرك بـ Motion (AnimatePresence).
+ * يدخل بحركة Motion ويختفي فوراً: حركة الخروج لا تكتمل والتطبيق مصغّر أو مغطى، فتبقى طبقتها فوق الشاشة.
  * التركيز يبدأ من «إلغاء» ويبقى داخل النافذة ثم يعود لمكانه، وEscape يغلقها وحدها.
  * @component
  * @param {Object} props
@@ -22,7 +22,7 @@
  */
 import React, { useEffect, useId, useRef } from 'react';
 import { Trash2, AlertTriangle, X } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { makeT } from '../lib/i18n';
 
 interface ConfirmModalProps {
@@ -89,12 +89,11 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   const finalCancelText = cancelText ?? t('cancel');
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4"
         >
@@ -106,7 +105,6 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
             aria-describedby={`${id}-message`}
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15 }}
             className="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-slate-100 p-6 text-center space-y-4 relative"
           >
@@ -159,6 +157,6 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
         </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };
