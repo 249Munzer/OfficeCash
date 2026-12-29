@@ -205,7 +205,7 @@ export const SettlementsScreen: React.FC<SettlementsScreenProps> = ({
             aria-label={t('employee')}
             value={filter.employeeId}
             onChange={(e) => patchFilter({ employeeId: e.target.value })}
-            className={fieldCls}
+            className={`${fieldCls} min-w-0 max-w-full`}
           >
             <option value="all">{t('allEmployees')}</option>
             {employees.map((e) => (

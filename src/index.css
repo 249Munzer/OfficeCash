@@ -240,6 +240,10 @@ html.dark .text-rose-500,
 html.dark .text-rose-600 { color: #fb7185 !important; }
 html.dark .text-rose-700,
 html.dark .text-rose-800 { color: #fda4af !important; }
+html.dark .text-rose-900 { color: #fecdd3 !important; }
+
+html.dark .text-orange-700,
+html.dark .text-orange-800 { color: #fdba74 !important; }
 
 /* Near-black on the navy canvas stays dark - required for dark-on-gold text
    inside the amber metric cards and kbd badges. */
@@ -271,6 +275,11 @@ html.dark .bg-red-50,
 html.dark .bg-red-100 {
   background-color: rgba(244, 63, 94, 0.16) !important;
   border-color: rgba(251, 113, 133, 0.4) !important;
+}
+
+html.dark .bg-orange-50 {
+  background-color: rgba(249, 115, 22, 0.16) !important;
+  border-color: rgba(249, 115, 22, 0.35) !important;
 }
 
 /* Light hairline borders inside dark cards -> subtle hue-tinted hairlines */
