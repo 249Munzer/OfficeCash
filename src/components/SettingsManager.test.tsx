@@ -64,6 +64,15 @@ describe('SettingsManager', () => {
     expect(screen.getByRole('button', { name: ar.saveSettingsBtn })).toBeInTheDocument();
   });
 
+  it('keeps a spaced phone number in left-to-right order', () => {
+    const phone = '+974 3312 3456';
+    renderSettings({ ...baseSettings, phone });
+    expect(screen.getByText(phone)).toHaveAttribute('dir', 'ltr');
+    fireEvent.click(screen.getByRole('button', { name: ar.editInfoBtn }));
+    expect(screen.getByDisplayValue(phone)).toHaveAttribute('dir', 'ltr');
+    expect(ar.valErrPhone).toContain(`\u2066${phone}\u2069`);
+  });
+
   it('renders the sync code as read-only text', () => {
     renderSettings();
     expect(screen.getByText('P2P-ABCD-2345')).toBeInTheDocument();

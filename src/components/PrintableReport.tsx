@@ -282,7 +282,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
             <div className="text-xs text-slate-500 mt-2 space-y-0.5">
               {settings.licenseNumber && <div>{t('licenseColon')} {settings.licenseNumber}</div>}
               {settings.taxNumber && <div>{t('taxColon')} {settings.taxNumber}</div>}
-              {settings.phone && <div>{t('phoneColon')} {settings.phone}</div>}
+              {settings.phone && <div>{t('phoneColon')} <bdi dir="ltr">{settings.phone}</bdi></div>}
               {settings.address && <div>{t('addressColon')} {settings.address}</div>}
             </div>
           </div>

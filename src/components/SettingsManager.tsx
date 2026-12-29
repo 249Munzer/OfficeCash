@@ -187,10 +187,10 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
       .map((value) => ({ value, label: value || t('notSelected') })),
   ];
 
-  const identityRows: { label: string; value: string }[] = [
+  const identityRows: { label: string; value: React.ReactNode }[] = [
     { label: t('licenseNumberLabel'), value: settings.licenseNumber },
     { label: t('taxNumberLabel'), value: settings.taxNumber || t('notSelected') },
-    { label: t('phoneLabel'), value: settings.phone || '—' },
+    { label: t('phoneLabel'), value: settings.phone ? <bdi dir="ltr">{settings.phone}</bdi> : '—' },
     { label: t('addressLabel'), value: settings.address || '—' },
   ];
 
@@ -407,6 +407,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                     <label className="block font-bold text-slate-700 mb-1">{t('phoneLabel')}</label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 dir-ltr rtl:text-right"
