@@ -4,7 +4,7 @@
 
 **🖥️ متوفر لنظام Windows (x64).**
 
-[⬇️ تحميل OfficeCash-Setup-2.0.0.exe](https://github.com/249Munzer/OfficeCash/releases/latest)
+[⬇️ تحميل OfficeCash-Setup-2.5.0.exe](https://github.com/249Munzer/OfficeCash/releases/latest)
 
 ## ✨ المميزات الرئيسية
 
@@ -29,7 +29,7 @@
 ## 🚀 التثبيت والتشغيل (للمستخدم النهائي)
 
 
-1. **حمّل** أحدث إصدار من صفحة **[Releases](https://github.com/249Munzer/OfficeCash/releases/latest)** — ملف `OfficeCash-Setup-2.0.0.exe`.
+1. **حمّل** أحدث إصدار من صفحة **[Releases](https://github.com/249Munzer/OfficeCash/releases/latest)** — ملف `OfficeCash-Setup-2.5.0.exe`.
 2. **شغّل** الملف واتبع معالج التثبيت خطوة بخطوة:
    نبذة عن التطبيق ← الشروط والأحكام ← اختيار مكان التثبيت ← شريط التقدم ← الإنهاء (خيار تشغيل التطبيق).
 3. **افتح** OfficeCash من اختصار سطح المكتب أو قائمة ابدأ وأنشئ مكتبك.
@@ -84,7 +84,7 @@ OfficeCash/
 │       ├── exportExcel.ts           # تصدير جداول الشاشات إلى Excel
 │       ├── crypto.ts                # تشفير/فك تشفير PINs (Web Crypto)
 │       ├── syncCode.ts              # توليد/تحقق رموز P2P
-│       ├── electron-storage.ts      # SQLite مشفر (better-sqlite3)
+│       ├── electron-storage.ts      # SQLite محلي (better-sqlite3)
 │       └── audio.ts                 # تأثيرات صوتية اختيارية
 ├── electron/
 │   └── main.js                      # عملية Electron الرئيسية
@@ -157,7 +157,7 @@ npm run electron:build
 ```
 
 **المخرجات في `dist-electron/`:**
-- `OfficeCash-Setup-2.0.0.exe` — مثبت NSIS (معالج خطوات) + `blockmap` للتحديثات
+- `OfficeCash-Setup-2.5.0.exe` — مثبت NSIS (معالج خطوات) + `blockmap` للتحديثات
 
 > المستخدم النهائي لا يحتاج كل هذا — المثبّت الجاهز متاح في صفحة **[Releases](https://github.com/249Munzer/OfficeCash/releases/latest)**.
 
@@ -231,4 +231,4 @@ MIT — راجع `package.json` → `license`.
 ---
 
 **OfficeCash** — نظام محلي سريع، آمن، ومصمم للمكاتب العربية.  
-*الإصدار 2.0.0 — أغسطس 2026*
+*الإصدار 2.5.0 — ديسمبر 2026*
