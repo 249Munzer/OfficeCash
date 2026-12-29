@@ -650,6 +650,98 @@ test('the sync state sent to the window hides the real code from everyone but th
   assert.equal(gate.maskSyncState(state).code, 'P2P-REAL-CODE');
 });
 
+// ===== قفل المحاولات الخاطئة يبقى بعد إعادة التشغيل =====
+const { Throttle } = require('../auth');
+
+const MIN = 60000;
+/** ساعة الجهاز وساعة التشغيل منفصلتان، وكل boot تشغيل جديد على القاعدة نفسها */
+function throttleClock(db) {
+  const c = { wall: Date.parse('2026-12-29T10:00:00Z'), up: 5000 };
+  c.pass = (ms) => ((c.wall += ms), (c.up += ms));
+  c.boot = () => ((c.up = 0), new Throttle(db, { wallNow: () => c.wall, now: () => c.up }));
+  return c;
+}
+const fail = (throttle, times, key = 'admin') => {
+  let ms;
+  for (let i = 0; i < times; i++) ms = throttle.failure(key);
+  return ms;
+};
+
+test('wrong attempts and the lock survive a restart', () => {
+  const c = throttleClock(setup());
+  let throttle = c.boot();
+  assert.equal(fail(throttle, 4), 0);
+  throttle = c.boot();
+  assert.equal(throttle.failure('admin'), 30000);
+  c.pass(10000);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), 20000);
+  assert.equal(throttle.remaining('emp:emp-a'), 0);
+  c.pass(20000);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), 0);
+  assert.equal(throttle.failure('admin'), 60000);
+});
+
+test('a correct PIN after a restart clears the saved counter', () => {
+  const { db, gate } = setupGate();
+  for (let i = 0; i < 4; i++) gate.attempt('admin', () => false);
+  const reopened = () => new AuthGate({ db, readSettings: gate.readSettings });
+  assert.equal(reopened().attempt('admin', () => true).ok, true);
+  assert.equal(reopened().attempt('admin', () => false).lockedMs, 0);
+});
+
+test('setting the device clock back never locks longer than the longest lock', () => {
+  const c = throttleClock(setup());
+  let throttle = c.boot();
+  assert.equal(fail(throttle, 30), 15 * MIN);
+  c.wall -= 365 * 24 * 60 * MIN;
+  c.pass(5 * MIN);
+  assert.equal(throttle.remaining('admin'), 10 * MIN);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), 15 * MIN);
+  // إعادة التشغيل مرة ثانية لا تبدأ المدة من جديد
+  c.pass(14 * MIN);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), MIN);
+  c.pass(MIN);
+  assert.equal(throttle.remaining('admin'), 0);
+});
+
+test('damaged lock data never keeps anyone out', () => {
+  const values = ['not json', 'null', '5', '"x"', '[]', '{"admin":null}', '{"admin":{"failures":"9","lockedUntil":1}}', '{"admin":{"failures":9}}', '{"admin":{"failures":-1,"lockedUntil":9e15}}'];
+  for (const value of values) {
+    const { db, gate } = setupGate();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('authThrottle', ?)").run(value);
+    assert.deepEqual(gate.attempt('admin', () => true), { ok: true, lockedMs: 0 }, value);
+  }
+  const db = setup();
+  db.prepare("INSERT INTO settings (key, value) VALUES ('authThrottle', ?)").run('{"admin":{"failures":1e300,"lockedUntil":9e15}}');
+  assert.ok(new Throttle(db).remaining('admin') <= 15 * MIN);
+});
+
+test('the saved lock stays on this device: not in the window, the export, sync or a digest', () => {
+  const { db, gate } = setupGate();
+  const syncData = createSyncData(db);
+  const digest = () => JSON.stringify(syncData.digest.root());
+  const before = digest();
+  for (let i = 0; i < 5; i++) gate.attempt('admin', () => false);
+  assert.ok(db.prepare("SELECT value FROM settings WHERE key = 'authThrottle'").get());
+  // التصدير يأخذ الإعدادات كما تصل الواجهة
+  for (const out of [syncData.readSettingsForRenderer({ reveal: true }), syncData.takeSnapshot(), syncData.takeDelta({ rows: [], tombstones: [], settings: true })]) {
+    assert.ok(!JSON.stringify(out).includes('authThrottle'));
+  }
+  assert.equal(digest(), before);
+
+  // لا يُمحى ولا يُستبدل بإعدادات واردة أو مستوردة
+  const incoming = { ...syncData.readSettings(), authThrottle: {} };
+  const stamp = '2099-01-01T00:00:00.000Z';
+  syncData.writeSettings(incoming);
+  syncData.mergeSnapshot({ settings: incoming, settingsMeta: { authThrottle: stamp } });
+  syncData.adoptSnapshot({ ...syncData.takeSnapshot(), settings: incoming });
+  assert.ok(new Throttle(db).remaining('admin') > 0);
+});
+
 // ===== السند المصروف نهائي =====
 const { assertSettlementWrite, assertSettlementsKept } = require('../permissions');
 

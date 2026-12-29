@@ -102,30 +102,65 @@ function isValidSetupPin(pin) {
 
 // ==================== حد المحاولات ====================
 
+function lockMsFor(failures) {
+  return failures < MAX_FREE_ATTEMPTS ? 0 : Math.min(MAX_LOCK_MS, BASE_LOCK_MS * 2 ** (failures - MAX_FREE_ATTEMPTS));
+}
+
+/**
+ * العدّاد يُحفظ في إعدادات هذا الجهاز (authThrottle) فلا تلغيه إعادة التشغيل.
+ * أثناء التشغيل تُقاس المدة بساعة لا يغيّرها المستخدم (unlockAt)، ووقت الجهاز (lockedUntil)
+ * يُستعمل عند التشغيل فقط ومحدود بمدة القفل، فرجوع ساعة الجهاز لا يطيل القفل.
+ */
 class Throttle {
-  constructor() {
+  constructor(db, { wallNow = Date.now, now = () => performance.now() } = {}) {
+    this.db = db;
+    this.wallNow = wallNow;
+    this.now = now;
+    this.entries = null;
+  }
+
+  /** عند أول محاولة: الجداول لا تكون جاهزة وقت الإنشاء. القيم التالفة تُهمل. */
+  load() {
+    if (this.entries) return this.entries;
     this.entries = new Map();
-  }
-
-  remaining(key, now = Date.now()) {
-    const e = this.entries.get(key);
-    return e ? Math.max(0, e.lockedUntil - now) : 0;
-  }
-
-  failure(key, now = Date.now()) {
-    const e = this.entries.get(key) || { failures: 0, lockedUntil: 0 };
-    e.failures += 1;
-    let lockMs = 0;
-    if (e.failures >= MAX_FREE_ATTEMPTS) {
-      lockMs = Math.min(MAX_LOCK_MS, BASE_LOCK_MS * 2 ** (e.failures - MAX_FREE_ATTEMPTS));
-      e.lockedUntil = now + lockMs;
+    let saved;
+    try {
+      saved = JSON.parse(this.db.prepare("SELECT value FROM settings WHERE key = 'authThrottle'").get()?.value ?? '{}');
+    } catch {}
+    for (const [key, e] of Object.entries(saved ?? {})) {
+      if (!e || !Number.isInteger(e.failures) || e.failures < 1 || !Number.isFinite(e.lockedUntil)) continue;
+      const lockMs = Math.min(lockMsFor(e.failures), Math.max(0, e.lockedUntil - this.wallNow()));
+      this.entries.set(key, this.entry(e.failures, lockMs));
     }
-    this.entries.set(key, e);
+    // يثبّت المدة المصحّحة: وإلا بدأت من جديد مع كل تشغيل ما دامت ساعة الجهاز متأخرة
+    if (this.entries.size) this.save();
+    return this.entries;
+  }
+
+  entry(failures, lockMs) {
+    return { failures, lockedUntil: this.wallNow() + lockMs, unlockAt: this.now() + lockMs };
+  }
+
+  save() {
+    const rows = [...this.entries].map(([key, { failures, lockedUntil }]) => [key, { failures, lockedUntil }]);
+    this.db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('authThrottle', ?)").run(JSON.stringify(Object.fromEntries(rows)));
+  }
+
+  remaining(key) {
+    const e = this.load().get(key);
+    return e ? Math.max(0, Math.ceil(e.unlockAt - this.now())) : 0;
+  }
+
+  failure(key) {
+    const failures = (this.load().get(key)?.failures ?? 0) + 1;
+    const lockMs = lockMsFor(failures);
+    this.entries.set(key, this.entry(failures, lockMs));
+    this.save();
     return lockMs;
   }
 
   success(key) {
-    this.entries.delete(key);
+    if (this.load().delete(key)) this.save();
   }
 }
 
@@ -140,7 +175,7 @@ class AuthGate {
   constructor({ db, readSettings }) {
     this.db = db;
     this.readSettings = readSettings;
-    this.throttle = new Throttle();
+    this.throttle = new Throttle(db);
   }
 
   officeExists() {
@@ -248,6 +283,7 @@ class AuthGate {
 
 module.exports = {
   AuthGate,
+  Throttle,
   ForbiddenError,
   hashCredential,
   verifyCredential,
