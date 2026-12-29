@@ -160,12 +160,12 @@ describe('Dashboard design-review states', () => {
     expect(screen.queryByTestId('hero-revenue')).toBeNull();
   });
 
-  it('shows first and family name only for long employee names', () => {
+  it('shows the full employee name, however long', () => {
     const longName = 'عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني';
     renderDashboard([entry('e1', 'emp-1', longName, 100)], [{ ...ahmed, name: longName }]);
     const cells = screen.getAllByTitle(longName);
     expect(cells.length).toBeGreaterThan(0);
-    cells.forEach((el) => expect(el.textContent).toBe('عبدالرحمن القحطاني'));
+    cells.forEach((el) => expect(el.textContent).toBe(longName));
   });
 });
 
