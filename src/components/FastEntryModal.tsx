@@ -268,7 +268,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
           </div>
 
           {/* Step 3: Amount & Payment Method */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-4">
             {/* Amount Input */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-2 flex items-center gap-1.5">
@@ -286,7 +286,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all dir-ltr rtl:text-right"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all dir-ltr rtl:text-right oc-no-spin"
                 />
                 <span className="absolute end-3 top-3.5 text-xs font-bold text-slate-400">
                   {settings.currency}

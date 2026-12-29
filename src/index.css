@@ -391,6 +391,10 @@ html.dark textarea::placeholder {
   color: #9f9686 !important;
 }
 
+/* حقل مبلغ فيه رمز العملة: أسهم الرقم الأصلية تظهر فوق الرمز */
+.oc-no-spin { appearance: textfield; }
+.oc-no-spin::-webkit-inner-spin-button { appearance: none; }
+
 /* Header & Sidebar Specific Alignment */
 html.dark header {
   background-color: var(--oc-surface) !important;

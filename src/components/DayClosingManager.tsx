@@ -300,7 +300,7 @@ export const DayClosingManager: React.FC<DayClosingManagerProps> = ({
                   step="any"
                   value={physicalCash}
                   onChange={(e) => setPhysicalCash(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr rtl:text-right"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2.5 text-base font-bold text-slate-900 focus:bg-white dir-ltr rtl:text-right oc-no-spin"
                 />
                 <span className="absolute end-3 top-3 text-xs font-bold text-slate-400">
                   {settings.currency}
