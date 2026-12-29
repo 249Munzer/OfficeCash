@@ -103,16 +103,6 @@ export function formatPeriod(from: string, to: string, lang: Language = 'ar'): s
   return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
 }
 
-/**
- * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
- * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
- */
-export function shortName(fullName: string): string {
-  const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 2) return parts.join(' ');
-  return `${parts[0]} ${parts[parts.length - 1]}`;
-}
-
 export function formatTimeArabic(timeStr: string, lang: Language = 'ar'): string {
   if (!timeStr) return '';
   const [hours, minutes] = timeStr.split(':');

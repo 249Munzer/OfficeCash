@@ -6,7 +6,6 @@ import {
   formatShortDate,
   formatTimeArabic,
   formatCompactCurrency,
-  shortName,
   getDateStringFrom,
   getTodayDateString,
   getCurrentTimeString,
@@ -75,13 +74,6 @@ describe('formatters', () => {
     expect(formatCompactCurrency(-1500000, 'SAR', 'en')).toBe('-1.5 M SAR');
     expect(formatCompactCurrency(0)).toBe('0 ر.س');
     expect(formatCompactCurrency(999999, 'SAR', 'en')).toBe('1 M SAR');
-  });
-
-  it('shortName keeps first and family name only', () => {
-    expect(shortName('عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني')).toBe('عبدالرحمن القحطاني');
-    expect(shortName('سارة علي')).toBe('سارة علي');
-    expect(shortName('  أحمد  ')).toBe('أحمد');
-    expect(shortName('')).toBe('');
   });
 
   it('formatShortDate returns empty for empty input', () => {

@@ -8,7 +8,6 @@ import React, { useEffect, useState } from 'react';
 import { Users, ShieldCheck, LogOut } from 'lucide-react';
 import type { Employee } from '../../types';
 import type { makeT } from '../../lib/i18n';
-import { shortName } from '../../lib/formatters';
 
 interface EmployeeSwitcherModalProps {
   t: ReturnType<typeof makeT>;
@@ -129,13 +128,13 @@ export const EmployeeSwitcherModal: React.FC<EmployeeSwitcherModalProps> = ({
                 }`}
               >
                 <div
-                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-extrabold text-sm shadow-xs"
+                  className="w-10 h-10 rounded-xl flex items-center justify-center text-white font-extrabold text-sm shadow-xs shrink-0"
                   style={{ backgroundColor: emp.color || 'var(--oc-blue-600)' }}
                 >
                   {emp.name.charAt(0)}
                 </div>
                 <div className="min-w-0">
-                  <h4 className="text-xs font-bold text-slate-900 truncate" title={emp.name}>{shortName(emp.name)}</h4>
+                  <h4 className="text-xs font-bold text-slate-900 truncate" title={emp.name}>{emp.name}</h4>
                   <span className="text-xs text-slate-400 block">
                     {isCurrent
                       ? t('registeredEmployee')

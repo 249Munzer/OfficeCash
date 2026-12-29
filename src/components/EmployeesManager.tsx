@@ -21,7 +21,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, Settlement, CompensationMode, PayCycle, EmployeeContract } from '../types';
-import { formatCurrency, getTodayDateString, shortName } from '../lib/formatters';
+import { formatCurrency, getTodayDateString } from '../lib/formatters';
 import { findSalaryDues, salaryChangeBlock, salaryLostByStart, salaryStartOnSave, toggleEmployeeActive } from '../lib/salary';
 import { commissionStart, findUnsettledDays, round2 } from '../lib/settlement';
 import { makeT, validationMessage, TranslationKey } from '../lib/i18n';
@@ -491,17 +491,17 @@ export const EmployeesManager: React.FC<EmployeesManagerProps> = ({
               }`}
             >
               <div>
-                <div className="flex items-center justify-between mb-3">
-                  <div className="flex items-center gap-2.5">
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
                     <span
                       className="w-4 h-4 rounded-full shadow-inner shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <h3 className="text-sm font-bold text-slate-900 truncate" title={emp.name}>{shortName(emp.name)}</h3>
+                    <h3 className="text-sm font-bold text-slate-900 truncate" title={emp.name}>{emp.name}</h3>
                   </div>
 
                   <span
-                    className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
+                    className={`shrink-0 text-xs px-2.5 py-0.5 rounded-full font-bold ${
                       emp.isActive
                         ? 'bg-blue-50 text-blue-700'
                         : 'bg-slate-100 text-slate-500'

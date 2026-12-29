@@ -12,7 +12,6 @@ import { KeyRound, Users } from 'lucide-react';
 import { Employee } from '../../types';
 import { TFunc } from './shared';
 import { LoginErrorBox } from './LoginErrorBox';
-import { shortName } from '../../lib/formatters';
 
 interface EmployeeLoginFormProps {
   employees: Employee[];
@@ -89,7 +88,7 @@ export const EmployeeLoginForm: React.FC<EmployeeLoginFormProps> = ({
                   {emp.name.charAt(0)}
                 </div>
                 <div className="overflow-hidden">
-                  <h4 className="text-xs font-bold truncate text-slate-900 dark:text-white" title={emp.name}>{shortName(emp.name)}</h4>
+                  <h4 className="text-xs font-bold truncate text-slate-900 dark:text-white" title={emp.name}>{emp.name}</h4>
                   <span className="text-xs text-slate-500 dark:text-slate-400 block font-mono">
                     @{emp.username}
                   </span>

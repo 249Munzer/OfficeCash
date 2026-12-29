@@ -42,7 +42,6 @@ import {
   getTodayDateString,
   getPaymentMethodLabel,
   formatTimeArabic,
-  shortName,
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
 import { entryServiceName } from '../lib/adHoc';
@@ -326,7 +325,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <td className="px-3 py-3.5 font-bold text-slate-800">
                         <span className="flex items-center gap-2 max-w-[8rem]">
                           <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
-                          <span className="truncate" title={entry.employeeName}>{shortName(entry.employeeName)}</span>
+                          <span className="truncate" title={entry.employeeName}>{entry.employeeName}</span>
                         </span>
                       </td>
                       <td className="px-3 py-3.5 text-slate-700">
@@ -404,7 +403,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       className="w-2 h-2 rounded-full inline-block shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
+                    <span className="truncate" title={emp.name}>{emp.name}</span>
                   </span>
                   <span className="font-bold text-slate-900 whitespace-nowrap" title={formatCurrency(emp.amount, cur, lang)}>
                     <bdi>{formatCompactCurrency(emp.amount, cur, lang)}</bdi>

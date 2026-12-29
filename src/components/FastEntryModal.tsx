@@ -26,7 +26,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { Employee, Service, PaymentMethod, OfficeSettings } from '../types';
-import { formatCurrency, shortName } from '../lib/formatters';
+import { formatCurrency } from '../lib/formatters';
 import { makeT, validationMessage } from '../lib/i18n';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { AD_HOC_SERVICE_ID } from '../lib/adHoc';
@@ -239,7 +239,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
+                    <span className="truncate" title={emp.name}>{emp.name}</span>
                   </button>
                 );
               })}
