@@ -44,7 +44,7 @@ const forbidden = (fn) => assert.throws(fn, (e) => e.code === 'FORBIDDEN');
 
 test('employee may add an entry for themselves', () => {
   const db = setup();
-  assertEmployeeMayWrite(db, sessionA, 'financial_entries', entry());
+  assertEmployeeMayWrite(db, sessionA, 'financial_entries', entry(), new Date(2026, 11, 24, 12, 0));
 });
 
 test('employee may not add or edit another employee entry', () => {
@@ -281,7 +281,8 @@ const closeDay = (db, date = DAY) =>
 /** كتابة الموظف كما في requireWrite داخل main.js */
 function write(db, table, row) {
   validateRow(table, row);
-  assertEmployeeMayWrite(db, sessionA, table, row);
+  // بيانات الاختبار ليوم ثابت: المعاملات تُحفظ ظهر ذلك اليوم
+  assertEmployeeMayWrite(db, sessionA, table, row, table === 'financial_entries' ? new Date(2026, 11, 24, 12, 0) : new Date());
   T.upsertRows(db, table, [row]);
 }
 
@@ -707,4 +708,25 @@ test('the voucher numbers the app builds are accepted', () => {
   const db = setup();
   const [row] = settlementLib.buildDayCloseSettlements({ entries: [entry()], employees: [EMP_A], settlements: [], date: '2026-12-24', now: new Date().toISOString() });
   assertSettlementWrite(db, row);
+});
+
+test('employee adds entries for the current day only, with a margin around midnight', () => {
+  const db = setup();
+  const add = (date, now, over) => assertEmployeeMayWrite(db, sessionA, 'financial_entries', entry({ id: 'new', date, ...over }), now);
+  const at = (d, h, m) => new Date(2026, 11, d, h, m);
+  add('2026-12-24', at(24, 12, 0));
+  add('2026-12-24', at(25, 0, 4));
+  add('2026-12-25', at(24, 23, 57));
+  for (const [date, now] of [['2026-12-23', at(24, 12, 0)], ['2026-12-25', at(24, 12, 0)], ['2026-12-24', at(25, 0, 6)], ['2020-01-01', at(24, 12, 0)]]) forbidden(() => add(date, now));
+  // معاملة محفوظة من يوم سابق يبقى بيانها قابلاً للتصحيح
+  T.upsertRows(db, 'financial_entries', [entry({ id: 'old' })]);
+  add('2026-12-24', at(26, 12, 0), { id: 'old', statement: 'fixed' });
+});
+
+test('an older entry synced from another device is still accepted', () => {
+  const db = setup();
+  const other = setup();
+  T.upsertRows(other, 'financial_entries', [entry({ id: 'late', date: '2026-11-01' })]);
+  assert.ok(T.mergeTablesSnapshot(db, T.takeTablesSnapshot(other)) > 0);
+  assert.equal(T.listRows(db, 'financial_entries')[0].id, 'late');
 });

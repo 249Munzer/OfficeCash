@@ -230,9 +230,14 @@ async function main() {
 
     await loginA();
     const day = (over) => entry({ id: 'day-1', date: D1, amount: 1000, ...over });
+    const backdated = await save('entries', day({ amount: 900 }));
+    record('E2E-61', 'employee cannot add an entry on an earlier day', refused(backdated) && (await entriesOf(D1)).length === 0, backdated.error);
+    // معاملات الأيام السابقة يضيفها المدير، ثم يكمل الموظف عليها
+    await loginAdmin();
     r = await save('entries', day({ amount: 900 }));
+    await loginA();
     const edited = await save('entries', day({}));
-    record('E2E-46', 'employee adds and corrects an entry before settling', r.ok && edited.ok && (await entriesOf(D1))[0].amount === 1000, r.error || edited.error);
+    record('E2E-46', 'employee corrects an entry before settling', r.ok && edited.ok && (await entriesOf(D1))[0].amount === 1000, r.error || edited.error);
     r = await save('entries', day({ date: D2 }));
     const viaUpdate = await api(`updateEntry(${day({ date: D2 })})`);
     record('E2E-47', 'employee cannot move a saved entry to another day', refused(r) && refused(viaUpdate) && (await entriesOf(D2)).length === 0, r.error);
@@ -262,12 +267,12 @@ async function main() {
 
     await loginAdmin();
     await save('settlements', { ...(await vouchersOf(D1))[0], status: 'paid', adminConfirmedAt: new Date().toISOString() });
-    await loginA();
     r = await save('entries', entry({ id: 'day-2', date: D1, amount: 4 }));
+    await loginA();
     const secondFinish = await save('settlements', await finish(D1));
-    await save('entries', entry({ id: 'day-3', date: D1, amount: 96 }));
-    record('E2E-54', 'employee adds after settling and settles the rest', r.ok && secondFinish.ok, r.error || secondFinish.error);
+    record('E2E-54', 'employee settles an entry added after the first settlement', r.ok && secondFinish.ok, r.error || secondFinish.error);
     await loginAdmin();
+    await save('entries', entry({ id: 'day-3', date: D1, amount: 96 }));
     const closeRows = async (d) => buildDayCloseSettlements({ entries: await entriesOf(d), employees: [empA], settlements: (await api('getSettlements()')).value, date: d, now: new Date().toISOString() });
     for (const row of await closeRows(D1)) await save('settlements', row);
     const v1 = await vouchersOf(D1);
@@ -294,7 +299,7 @@ async function main() {
     record('E2E-57', 'admin edits amount and date freely', r.ok && adminMove.ok && (await entriesOf(D2))[0].amount === 700, r.error || adminMove.error);
     await loginA();
     r = await save('entries', entry({ id: 'day-2', date: D2, amount: 1000 }));
-    record('E2E-58', 'employee cannot bring back a deleted entry on another day', refused(r) && (await entriesOf(D2)).length === 1, r.error);
+    record('E2E-58', 'employee cannot bring back a deleted entry on another day', refused(r) && /deleted/.test(r.error) && (await entriesOf(D2)).length === 1, r.error);
 
     // ===== حد المحاولات =====
     await api('authLogout()');

@@ -104,10 +104,12 @@ function isPastIso(v, now) {
  * النسبة تُحسب من مجموع معاملات اليوم، فنقل معاملة محفوظة إلى يوم آخر أو تغيير مبلغها بعد السند
  * يصفّي الإيراد نفسه مرتين. بقية الحقول (البيان، الملاحظات، الخدمة، طريقة الدفع) لا تدخل في النسبة فتبقى قابلة للتصحيح.
  */
-function assertEntryStep(db, self, existing, row, deny) {
+function assertEntryStep(db, self, existing, row, now, deny) {
   if (!existing) {
     // معاملة حذفها المدير: إعادتها بتاريخ آخر هي نقل لها
     if (db.prepare("SELECT 1 FROM sync_tombstones WHERE tableName = 'financial_entries' AND id = ?").get(row.id)) deny('deleted');
+    // المعاملة الجديدة ليوم العمل الحالي فقط؛ إضافة يوم سابق أو قادم للمدير
+    if (![-CLOCK_TOLERANCE_MS, CLOCK_TOLERANCE_MS].some((ms) => row.date === localDate(new Date(now.getTime() + ms)))) deny('date');
     return;
   }
   if (row.date !== existing.date) deny('date');
@@ -122,6 +124,11 @@ const SETTLEMENT_IMMUTABLE = ['employeeId', 'employeeName', 'type', 'periodStart
 
 // الفارق المسموح بين وقت الضغط في الواجهة ووقت وصول الحفظ (يغطي الضغط قبيل منتصف الليل)
 const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** YYYY-MM-DD بالتوقيت المحلي، مثل getDateStringFrom في src/lib/formatters.ts */
+function localDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function isNow(date, time, now) {
   const [y, mo, d] = String(date).split('-').map(Number);
@@ -180,7 +187,7 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
     if (row.employeeId !== self) deny('not-own');
     if (existing && existing.employeeId !== self) deny('not-own');
     if (table === 'attendance') assertAttendanceStep(db, existing, row, now, deny);
-    else assertEntryStep(db, self, existing, row, deny);
+    else assertEntryStep(db, self, existing, row, now, deny);
     return;
   }
 
