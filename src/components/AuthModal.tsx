@@ -19,7 +19,7 @@ import React, { useState, useEffect } from 'react';
 import { Shield, Users, Building2 } from 'lucide-react';
 import { Employee, OfficeSettings } from '../types';
 import { makeT } from '../lib/i18n';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import type { SyncStatus } from '../lib/electron-storage';
 import { EmployeeLoginForm } from './auth/EmployeeLoginForm';
 import { AdminLoginForm, ResetPinErrorCode } from './auth/AdminLoginForm';
@@ -80,19 +80,17 @@ export const AuthModal: React.FC<AuthModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.2 }}
             className="bg-white w-full max-w-lg rounded-2xl shadow-2xl border border-slate-100 overflow-hidden flex flex-col"
           >
@@ -183,6 +181,6 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };

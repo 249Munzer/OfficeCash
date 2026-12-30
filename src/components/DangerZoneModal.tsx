@@ -21,7 +21,7 @@
  * @param {Function} props.onConfirm - تنفيذ الحذف النهائي
  */
 import React, { useEffect, useState } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { ShieldAlert, Trash2, AlertTriangle, X, ChevronLeft, ChevronRight } from 'lucide-react';
 import { makeT } from '../lib/i18n';
 
@@ -73,19 +73,17 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
   const BackIcon = isRtl ? ChevronRight : ChevronLeft;
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/70 backdrop-blur-xs p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95 }}
             animate={{ opacity: 1, scale: 1 }}
-            exit={{ opacity: 0, scale: 0.95 }}
             transition={{ duration: 0.15 }}
             className="bg-white w-full max-w-sm rounded-2xl shadow-2xl border border-rose-100 p-6 space-y-4 relative"
           >
@@ -233,6 +231,6 @@ export const DangerZoneModal: React.FC<DangerZoneModalProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };

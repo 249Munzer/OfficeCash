@@ -36,7 +36,6 @@ import {
   getTodayDateString,
   getDateStringFrom,
   getPaymentMethodLabel,
-  shortName,
   formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations } from '../lib/i18n';
@@ -504,7 +503,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                       <tr key={e.id} className="hover:bg-slate-50">
                         <td className="px-4 py-2.5 font-medium whitespace-nowrap">{formatShortDate(e.date, lang)}</td>
                         <td className="px-4 py-2.5 font-bold max-w-[11rem]">
-                          <span className="block truncate" title={e.employeeName}>{shortName(e.employeeName)}</span>
+                          <span className="block truncate" title={e.employeeName}>{e.employeeName}</span>
                         </td>
                         <td className="px-4 py-2.5 max-w-[14rem]">
                           <span className="block truncate" title={entryServiceName(e, lang)}>{entryServiceName(e, lang)}</span>
@@ -547,12 +546,12 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     <tbody className="divide-y divide-slate-100">
                       {employeeReport.map((emp) => (
                         <tr key={emp.id} className="hover:bg-slate-50">
-                          <td className="px-4 py-3 font-bold flex items-center gap-2">
+                          <td className="px-4 py-3 font-bold flex items-center gap-2 max-w-[14rem]">
                             <span
-                              className="w-3 h-3 rounded-full"
+                              className="w-3 h-3 rounded-full shrink-0"
                               style={{ backgroundColor: emp.color }}
                             ></span>
-                            <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
+                            <span className="truncate" title={emp.name}>{emp.name}</span>
                           </td>
                           <td className="px-4 py-3 font-semibold">{t('entriesCountUnit', { count: emp.entriesCount })}</td>
                           <td className="px-4 py-3 font-black text-slate-900 dir-ltr rtl:text-right">
@@ -650,7 +649,7 @@ export const ReportsScreen: React.FC<ReportsScreenProps> = ({
                     <strong className="text-emerald-700 dir-ltr">{formatCurrency(monthlyCash, settings.currency, lang)}</strong>
                   </div>
                   <div className="flex justify-between py-1 border-b">
-                    <span>{t('totalCardMadaLabel')}</span>
+                    <span>{t('totalCardLabel')}</span>
                     <strong className="text-blue-700 dir-ltr">{formatCurrency(monthlyCard, settings.currency, lang)}</strong>
                   </div>
                   <div className="flex justify-between py-1 border-b">

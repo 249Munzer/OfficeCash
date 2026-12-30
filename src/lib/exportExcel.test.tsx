@@ -81,7 +81,7 @@ describe.each(['ar', 'en'] as const)('Excel export (%s)', (lang) => {
     const x = await file();
     expect(downloaded!.name).toBe(`${t.exportTxName.replace(/ /g, '_')}_${today}.xlsx`);
     expect(x.row(4)[5]).toBe(money(t.amount));
-    expect(x.row(5)).toEqual([serial(today), expect.closeTo((9 * 3600 + 30 * 60 + 15) / 86400, 8), 'أحمد', 'New visa تأشيرة', '=1+1', 1250.5, lang === 'ar' ? 'نقد' : 'Cash', '@note']);
+    expect(x.row(5)).toEqual([serial(today), expect.closeTo((9 * 3600 + 30 * 60 + 15) / 86400, 8), 'أحمد', 'New visa تأشيرة', '=1+1', 1250.5, lang === 'ar' ? 'نقداً' : 'Cash', '@note']);
     expect([x.cell('D6').value, x.cell('D7').value]).toEqual([t.feUntitledService, t.feUntitledService]);
     expect(x.cell('E6').value).toBeNull();
     expect([...x.cells.values()].filter((c) => c.formula).map((c) => [c.formula, c.value])).toEqual([['SUM(F5:F7)', 1400.5]]);

@@ -9,6 +9,40 @@
 const { ForbiddenError } = require('./auth');
 const { encodeRow, readBreaks } = require('./tables');
 
+/** السند المصروف نقد خرج من الصندوق: لا يعود معلّقاً ولا يتغيّر، من أي دور وأي شاشة قديمة. */
+class SettlementPaidError extends Error {
+  constructor(id) {
+    super(`SETTLEMENT_PAID:${id}`);
+    this.code = 'SETTLEMENT_PAID';
+  }
+}
+
+/**
+ * يرفض أي تغيير على سند مصروف (ومنه صرفه مرة ثانية من شاشة لم تُحدَّث). المزامنة لا تمر من هنا (mergeSettlement).
+ * الاستيراد يستعيد النسخة كاملة، فلا يمر من هنا أيضاً.
+ */
+function assertSettlementWrite(db, row) {
+  const existing = row && typeof row.id === 'string' ? getRow(db, 'settlements', row.id) : null;
+  if (existing?.status !== 'paid') {
+    // الرقم المحفوظ يبقى كما هو؛ الجديد بصيغة voucherNoFor في src/lib/settlement.ts وليوم السند نفسه
+    if (existing && existing.voucherNo === row.voucherNo) return;
+    const [, day] = (typeof row.voucherNo === 'string' && /^SF-(\d{8})-\d{3,6}$/.exec(row.voucherNo)) || [];
+    if (!day || day !== String(row.periodEnd).replace(/-/g, '')) throw new InvalidRowError('settlements:voucherNo');
+    return;
+  }
+  const next = encodeRow('settlements', row);
+  for (const f of Object.keys(next)) {
+    // createdAt الفارغ يملؤه الحفظ بوقته
+    if (f === 'updatedAt' || (f === 'createdAt' && existing.createdAt === null)) continue;
+    if (next[f] !== (existing[f] ?? null)) throw new SettlementPaidError(row.id);
+  }
+}
+
+/** حذف سند مصروف ثم إعادته معلّقاً هو نفس التراجع عن الصرف */
+function assertSettlementsKept(db, removedIds) {
+  for (const id of removedIds) if (getRow(db, 'settlements', id)?.status === 'paid') throw new SettlementPaidError(id);
+}
+
 const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 /** أكبر من خطأ جمع الكسور العشرية وأصغر بكثير من الهللة */
@@ -49,7 +83,7 @@ function eligible(contract) {
  */
 function expectedSettlementId(db, employeeId, date, count) {
   const base = `set-${employeeId}-${date}`;
-  const used = new Set(db.prepare('SELECT id FROM settlements').all().map((r) => r.id));
+  const used = new Set(db.prepare('SELECT id FROM settlements').all().map((r) => r.id).filter((id) => typeof id === 'string'));
   let seq = count;
   for (const id of used) {
     if (id === base) seq = Math.max(seq, 1);
@@ -70,10 +104,12 @@ function isPastIso(v, now) {
  * النسبة تُحسب من مجموع معاملات اليوم، فنقل معاملة محفوظة إلى يوم آخر أو تغيير مبلغها بعد السند
  * يصفّي الإيراد نفسه مرتين. بقية الحقول (البيان، الملاحظات، الخدمة، طريقة الدفع) لا تدخل في النسبة فتبقى قابلة للتصحيح.
  */
-function assertEntryStep(db, self, existing, row, deny) {
+function assertEntryStep(db, self, existing, row, now, deny) {
   if (!existing) {
     // معاملة حذفها المدير: إعادتها بتاريخ آخر هي نقل لها
     if (db.prepare("SELECT 1 FROM sync_tombstones WHERE tableName = 'financial_entries' AND id = ?").get(row.id)) deny('deleted');
+    // المعاملة الجديدة ليوم العمل الحالي فقط؛ إضافة يوم سابق أو قادم للمدير
+    if (![-CLOCK_TOLERANCE_MS, CLOCK_TOLERANCE_MS].some((ms) => row.date === localDate(new Date(now.getTime() + ms)))) deny('date');
     return;
   }
   if (row.date !== existing.date) deny('date');
@@ -88,6 +124,11 @@ const SETTLEMENT_IMMUTABLE = ['employeeId', 'employeeName', 'type', 'periodStart
 
 // الفارق المسموح بين وقت الضغط في الواجهة ووقت وصول الحفظ (يغطي الضغط قبيل منتصف الليل)
 const CLOCK_TOLERANCE_MS = 5 * 60 * 1000;
+
+/** YYYY-MM-DD بالتوقيت المحلي، مثل getDateStringFrom في src/lib/formatters.ts */
+function localDate(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
 
 function isNow(date, time, now) {
   const [y, mo, d] = String(date).split('-').map(Number);
@@ -146,7 +187,7 @@ function assertEmployeeMayWrite(db, session, table, row, now = new Date()) {
     if (row.employeeId !== self) deny('not-own');
     if (existing && existing.employeeId !== self) deny('not-own');
     if (table === 'attendance') assertAttendanceStep(db, existing, row, now, deny);
-    else assertEntryStep(db, self, existing, row, deny);
+    else assertEntryStep(db, self, existing, row, now, deny);
     return;
   }
 
@@ -265,4 +306,4 @@ function validateRow(table, row) {
   if (table === 'financial_entries' && (typeof row.employeeId !== 'string' || !row.employeeId)) bad('employeeId');
 }
 
-module.exports = { assertEmployeeMayWrite, validateRow, InvalidRowError };
+module.exports = { assertEmployeeMayWrite, assertSettlementWrite, assertSettlementsKept, validateRow, InvalidRowError };

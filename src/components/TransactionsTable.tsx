@@ -38,7 +38,6 @@ import {
   getPaymentMethodLabel,
   getTodayDateString,
   getDateStringFrom,
-  shortName,
   formatShortDate,
 } from '../lib/formatters';
 import { makeT, translations, validationMessage } from '../lib/i18n';
@@ -403,7 +402,7 @@ export const TransactionsTable: React.FC<TransactionsTableProps> = ({
                       </span>
                     </td>
                     <td className="px-4 py-3 font-bold text-slate-800 max-w-[9rem]">
-                      <span className="block truncate" title={entry.employeeName}>{shortName(entry.employeeName)}</span>
+                      <span className="block truncate" title={entry.employeeName}>{entry.employeeName}</span>
                     </td>
                     <td className="px-4 py-3 font-medium text-slate-900 max-w-[10rem]">
                       <span className="block truncate" title={entryServiceName(entry, lang)}>{entryServiceName(entry, lang)}</span>

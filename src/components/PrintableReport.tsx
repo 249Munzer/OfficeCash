@@ -4,7 +4,7 @@
  */
 
 /**
- * مكون معاينة تقرير قابل للطباعة — يعرض رأس المكتب، ملخص المبالغ (نقد/شبكة/صافي)،
+ * مكون معاينة تقرير قابل للطباعة — يعرض رأس المكتب، ملخص المبالغ (نقد/بطاقة/صافي)،
  * جدول تفصيلي للحركات (وقت، خدمة، بيان، مبلغ، طريقة دفع)،
  * جدول المصروفات، توقيع محاسب، اعتماد مدير.
  * في تطبيق سطح المكتب تعرض المعاينة ملف PDF الذي يولّده محرك الطباعة نفسه، فالصفحات الظاهرة
@@ -93,7 +93,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
   // الفترة أكثر من يوم: يظهر تاريخ كل حركة
   const multiDay = !!period && period.start !== period.end;
   const closing = isPartial || multiDay ? undefined : dayClosings.find((c) => c.date === period?.start);
-  const drawerState = closingState(closing, entries, expenses);
+  const drawerState = closingState(closing, entries, expenses, currencyDecimals(settings.currency));
   const drawerDifference = closing?.cashDifference ?? 0;
   const totalRevenue = entries.reduce((sum, e) => sum + e.amount, 0);
   const totalCash = entries
@@ -282,7 +282,7 @@ export const PrintableReport: React.FC<PrintableReportProps> = ({ onClosePrint, 
             <div className="text-xs text-slate-500 mt-2 space-y-0.5">
               {settings.licenseNumber && <div>{t('licenseColon')} {settings.licenseNumber}</div>}
               {settings.taxNumber && <div>{t('taxColon')} {settings.taxNumber}</div>}
-              {settings.phone && <div>{t('phoneColon')} {settings.phone}</div>}
+              {settings.phone && <div>{t('phoneColon')} <bdi dir="ltr">{settings.phone}</bdi></div>}
               {settings.address && <div>{t('addressColon')} {settings.address}</div>}
             </div>
           </div>

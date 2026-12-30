@@ -26,12 +26,12 @@ import {
   Lock,
 } from 'lucide-react';
 import { Employee, Service, PaymentMethod, OfficeSettings } from '../types';
-import { formatCurrency, shortName } from '../lib/formatters';
+import { formatCurrency } from '../lib/formatters';
 import { makeT, validationMessage } from '../lib/i18n';
 import { validateAmount, FIELD_LIMITS } from '../lib/validation';
 import { AD_HOC_SERVICE_ID } from '../lib/adHoc';
 import { playSuccessSound } from '../lib/audio';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { useToast } from './Toast';
 
 import { FieldCounter } from './FieldCounter';
@@ -172,19 +172,17 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.15 }}
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4 overflow-y-auto"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.15 }}
             className="bg-white w-full max-w-xl rounded-2xl shadow-2xl border border-slate-100 overflow-hidden"
           >
@@ -241,7 +239,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                       className="w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
+                    <span className="truncate" title={emp.name}>{emp.name}</span>
                   </button>
                 );
               })}
@@ -270,7 +268,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
           </div>
 
           {/* Step 3: Amount & Payment Method */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="space-y-4">
             {/* Amount Input */}
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-2 flex items-center gap-1.5">
@@ -288,7 +286,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   placeholder="0.00"
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all dir-ltr rtl:text-right"
+                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-emerald-500 focus:bg-white transition-all dir-ltr rtl:text-right oc-no-spin"
                 />
                 <span className="absolute end-3 top-3.5 text-xs font-bold text-slate-400">
                   {settings.currency}
@@ -312,7 +310,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   }`}
                 >
                   <Banknote className="w-4 h-4" />
-                  <span>{t('cashShort')}</span>
+                  <span className="text-center">{t('paymentCash')}</span>
                 </button>
 
                 <button
@@ -325,7 +323,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   }`}
                 >
                   <CreditCard className="w-4 h-4" />
-                  <span>{t('cardShort')}</span>
+                  <span className="text-center">{t('paymentCard')}</span>
                 </button>
 
                 <button
@@ -338,7 +336,7 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
                   }`}
                 >
                   <Building className="w-4 h-4" />
-                  <span>{t('transferShort')}</span>
+                  <span className="text-center">{t('paymentTransfer')}</span>
                 </button>
               </div>
             </div>
@@ -387,6 +385,6 @@ export const FastEntryModal: React.FC<FastEntryModalProps> = ({
         </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };

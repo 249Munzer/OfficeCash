@@ -34,6 +34,7 @@ import { OfficeSettings } from '../types';
 import { exportBackupJSON, importBackupJSON, backupNow, openBackupsFolder } from '../lib/electron-storage';
 import { makeT, validationMessage } from '../lib/i18n';
 import { validateOfficeName, validatePhone, FIELD_LIMITS } from '../lib/validation';
+import { OFFICE_CURRENCIES } from '../lib/formatters';
 import { SecurityQuestionsSection } from './settings/SecurityQuestionsSection';
 import { ConfirmModal } from './ConfirmModal';
 import { DangerZoneModal, DangerZoneMode } from './DangerZoneModal';
@@ -178,10 +179,18 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
     reader.readAsText(file);
   };
 
-  const identityRows: { label: string; value: string }[] = [
+  // العملة المحفوظة خارج القائمة (رمز لاتيني أو نص حر) تبقى خياراً حتى لا يستبدلها فتح الإعدادات أو حفظها
+  const currencyOptions = [
+    ...OFFICE_CURRENCIES.map((c) => ({ value: c.value as string, label: t(c.labelKey) })),
+    ...[...new Set([settings.currency, formData.currency])]
+      .filter((value) => !OFFICE_CURRENCIES.some((c) => c.value === value))
+      .map((value) => ({ value, label: value || t('notSelected') })),
+  ];
+
+  const identityRows: { label: string; value: React.ReactNode }[] = [
     { label: t('licenseNumberLabel'), value: settings.licenseNumber },
     { label: t('taxNumberLabel'), value: settings.taxNumber || t('notSelected') },
-    { label: t('phoneLabel'), value: settings.phone || '—' },
+    { label: t('phoneLabel'), value: settings.phone ? <bdi dir="ltr">{settings.phone}</bdi> : '—' },
     { label: t('addressLabel'), value: settings.address || '—' },
   ];
 
@@ -398,6 +407,7 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                     <label className="block font-bold text-slate-700 mb-1">{t('phoneLabel')}</label>
                     <input
                       type="text"
+                      dir="ltr"
                       value={formData.phone}
                       onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-slate-800 dir-ltr rtl:text-right"
@@ -405,14 +415,18 @@ export const SettingsManager: React.FC<SettingsManagerProps> = ({
                   </div>
 
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1">{t('currencyCodeLabel')}</label>
-                    <input
-                      type="text"
+                    <label htmlFor="settings-currency" className="block font-bold text-slate-700 mb-1">{t('currencyCodeLabel')}</label>
+                    <select
+                      id="settings-currency"
                       required
                       value={formData.currency}
                       onChange={(e) => setFormData({ ...formData, currency: e.target.value })}
                       className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-bold text-slate-800"
-                    />
+                    >
+                      {currencyOptions.map((c) => (
+                        <option key={c.value} value={c.value}>{c.label}</option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 

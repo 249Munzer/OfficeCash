@@ -11,16 +11,14 @@ const { spawn } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 const os = require('os');
-const WebSocket = require('ws');
 const { pdfPages } = require('./pdf-text');
+const { ROOT, connect, wait } = require('./cdp');
 
-const ROOT = path.join(__dirname, '..', '..');
 const PACKAGED = process.env.OFFICECASH_E2E_APP;
 const OUT = process.env.OFFICECASH_E2E_OUT;
 const PORT = 9300 + Math.floor(Math.random() * 500);
 const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'officecash-print-'));
 const userData = path.join(temp, 'data');
-const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function loadSource(file) {
   const out = require('esbuild').buildSync({ entryPoints: [path.join(ROOT, file)], bundle: true, format: 'cjs', platform: 'node', write: false });
@@ -33,35 +31,6 @@ const results = [];
 function record(id, name, pass, detail = '') {
   results.push(pass);
   console.log(`${pass ? 'PASS' : 'FAIL'} ${id} ${name}${detail ? ' :: ' + detail : ''}`);
-}
-
-/** اتصال CDP بالواجهة أو بالعملية الرئيسية (--inspect) */
-async function connect(port, match) {
-  for (let i = 0; i < 80; i++) {
-    try {
-      const target = (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).find(match);
-      if (target) {
-        const ws = new WebSocket(target.webSocketDebuggerUrl);
-        await new Promise((r) => ws.once('open', r));
-        let seq = 0;
-        const pending = new Map();
-        ws.on('message', (data) => {
-          const msg = JSON.parse(data);
-          pending.get(msg.id)?.(msg);
-          pending.delete(msg.id);
-        });
-        const send = (method, params) => new Promise((r) => (pending.set(++seq, r), ws.send(JSON.stringify({ id: seq, method, params }))));
-        const evaluate = async (expression) => {
-          const { result } = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, includeCommandLineAPI: true });
-          if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text);
-          return result.result.value;
-        };
-        return { send, evaluate, close: () => ws.close() };
-      }
-    } catch {}
-    await wait(250);
-  }
-  throw new Error(`no CDP target on port ${port}`);
 }
 
 const now = new Date();
@@ -302,8 +271,8 @@ async function main() {
     const names = { employee: 'emp-b', payment: 'card' };
     for (const [id, name, options, marks, total, days, labels] of [
       ['PRN-20', 'filter-yesterday-ar', { filters: { date: 'yesterday' } }, 'S0002 X0002', 70, [1, 1]],
-      ['PRN-21', 'filter-employee-payment-ar', { filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'شبكة (مدى)']]],
-      ['PRN-22', 'filter-employee-payment-en', { language: 'en', filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'Card (Mada)']]],
+      ['PRN-21', 'filter-employee-payment-ar', { filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'بطاقة (جهاز الدفع)']]],
+      ['PRN-22', 'filter-employee-payment-en', { language: 'en', filters: { date: 'all', ...names } }, 'S0003', 300, [9, 9], (t) => [[t.employee, 'Salem'], [t.paymentMethod, 'Card (payment terminal)']]],
       ['PRN-23', 'filter-employee-en', { language: 'en', filters: { date: 'all', employee: 'emp-b' } }, 'S0004 S0003', 311, [9, 9], (t) => [[t.employee, 'Salem']]],
       ['PRN-24', 'filter-payment-en', { language: 'en', filters: { date: 'custom', from: daysAgo(9), to: today, payment: 'cash' } }, 'S0004 S0002 S0001', 131, [9, 0], (t) => [[t.paymentMethod, 'Cash']]],
       ['PRN-25', 'filter-service-search-en', { language: 'en', filters: { date: 'all', service: 'srv-1', search: 's0002' } }, 'S0002', 70, [1, 1], (t) => [[t.service, 'Renewal'], [t.searchTextLabel, 's0002']]],

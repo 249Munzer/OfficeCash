@@ -1,5 +1,5 @@
 ﻿/**
- * لوحة التحكم الرئيسية — تعرض ملخصات اليوم: الإيرادات (نقد/شبكة/تحويل)،
+ * لوحة التحكم الرئيسية — تعرض ملخصات اليوم: الإيرادات (نقد/بطاقة/تحويل)،
  * المصروفات، عمولات الموظفين، وصافي الدخل، مع تفصيل أداء كل موظف.
  * تدعم التنقل للشاشات الأخرى، فتح نافذة الإدخال السريع، وحذف معاملة بعد تأكيد.
  * @component
@@ -42,7 +42,6 @@ import {
   getTodayDateString,
   getPaymentMethodLabel,
   formatTimeArabic,
-  shortName,
 } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
 import { entryServiceName } from '../lib/adHoc';
@@ -259,7 +258,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
           <div className="bg-white rounded-xl border border-slate-200 divide-y divide-slate-100 min-w-0">
             {[
-              { key: 'cash', label: t('cash'), value: totalCash, note: t('percentageOfRevenue', { pct: pct(totalCash) }), tone: 'text-slate-900' },
+              { key: 'cash', label: t('cashShort'), value: totalCash, note: t('percentageOfRevenue', { pct: pct(totalCash) }), tone: 'text-slate-900' },
               { key: 'noncash', label: t('cardAndTransfer'), value: totalNonCash, note: t('percentageOfRevenue', { pct: pct(totalNonCash) }), tone: 'text-slate-900' },
               { key: 'expenses', label: t('totalExpenses'), value: totalExpenseAmount, note: t('todayExpensesCount', { count: todayExpenses.length }), tone: 'text-rose-600' },
             ].map((row) => (
@@ -326,7 +325,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       <td className="px-3 py-3.5 font-bold text-slate-800">
                         <span className="flex items-center gap-2 max-w-[8rem]">
                           <span className="w-2 h-2 rounded-full bg-blue-500 shrink-0"></span>
-                          <span className="truncate" title={entry.employeeName}>{shortName(entry.employeeName)}</span>
+                          <span className="truncate" title={entry.employeeName}>{entry.employeeName}</span>
                         </span>
                       </td>
                       <td className="px-3 py-3.5 text-slate-700">
@@ -404,7 +403,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
                       className="w-2 h-2 rounded-full inline-block shrink-0"
                       style={{ backgroundColor: emp.color }}
                     ></span>
-                    <span className="truncate" title={emp.name}>{shortName(emp.name)}</span>
+                    <span className="truncate" title={emp.name}>{emp.name}</span>
                   </span>
                   <span className="font-bold text-slate-900 whitespace-nowrap" title={formatCurrency(emp.amount, cur, lang)}>
                     <bdi>{formatCompactCurrency(emp.amount, cur, lang)}</bdi>

@@ -41,6 +41,7 @@ try {
     // المصادقة: التحقق من الرموز وإنشاء الجلسة يتمّان في العملية الرئيسية
     authLoginAdmin: (pin) => ipcRenderer.invoke('auth:loginAdmin', pin),
     authLoginEmployee: (employeeId, pin) => ipcRenderer.invoke('auth:loginEmployee', employeeId, pin),
+    authSwitchToEmployee: (employeeId) => ipcRenderer.invoke('auth:switchToEmployee', employeeId),
     authVerifyEmployeePin: (employeeId, pin) => ipcRenderer.invoke('auth:verifyEmployeePin', employeeId, pin),
     authChangeEmployeePin: (currentPin, newPin) => ipcRenderer.invoke('auth:changeEmployeePin', currentPin, newPin),
     authVerifySecurityAnswers: (answers) => ipcRenderer.invoke('auth:verifySecurityAnswers', answers),

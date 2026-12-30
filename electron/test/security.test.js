@@ -44,7 +44,7 @@ const forbidden = (fn) => assert.throws(fn, (e) => e.code === 'FORBIDDEN');
 
 test('employee may add an entry for themselves', () => {
   const db = setup();
-  assertEmployeeMayWrite(db, sessionA, 'financial_entries', entry());
+  assertEmployeeMayWrite(db, sessionA, 'financial_entries', entry(), new Date(2026, 11, 24, 12, 0));
 });
 
 test('employee may not add or edit another employee entry', () => {
@@ -281,7 +281,8 @@ const closeDay = (db, date = DAY) =>
 /** كتابة الموظف كما في requireWrite داخل main.js */
 function write(db, table, row) {
   validateRow(table, row);
-  assertEmployeeMayWrite(db, sessionA, table, row);
+  // بيانات الاختبار ليوم ثابت: المعاملات تُحفظ ظهر ذلك اليوم
+  assertEmployeeMayWrite(db, sessionA, table, row, table === 'financial_entries' ? new Date(2026, 11, 24, 12, 0) : new Date());
   T.upsertRows(db, table, [row]);
 }
 
@@ -603,4 +604,221 @@ test('stored attendance with malformed breaks reads safely and is left as it is'
   for (const id of ['a', 'b', 'c', 'd']) assert.deepEqual(read[id], []);
   assert.deepEqual(read.e, [{ start: '12:00' }, { start: '13:00', end: '13:30' }]);
   assert.equal(db.prepare("SELECT breaks FROM attendance WHERE id = 'e'").get().breaks, cases.e);
+});
+
+// ===== قفل لوحة المدير: الانتقال إلى شاشة موظف =====
+const { AuthGate, hashCredential } = require('../auth');
+
+function setupGate(role, extra) {
+  const db = setup();
+  const syncData = createSyncData(db);
+  syncData.writeSettings({ officeName: 'O', adminPasswordPin: hashCredential('4826'), networkSyncCode: 'P2P-REAL-CODE' });
+  T.upsertRows(db, 'employees', [{ id: 'emp-off', name: 'Off', username: 'off', passwordPin: 'x', isActive: false }]);
+  const gate = new AuthGate({ db, readSettings: syncData.readSettings });
+  if (role) gate.startSession(role, extra);
+  return { db, gate };
+}
+
+test('admin switches to an active employee without their PIN and loses admin rights', () => {
+  const { gate } = setupGate('admin');
+  const result = gate.switchToEmployee('emp-a');
+  assert.equal(result.ok, true);
+  const session = gate.current();
+  assert.deepEqual([session.role, session.employeeId, session.employeeName, session.officeName], ['employee', 'emp-a', 'A', 'O']);
+  forbidden(() => gate.requireAdmin('anything'));
+});
+
+test('switching to a missing or inactive employee keeps the admin session', () => {
+  const { gate } = setupGate('admin');
+  for (const id of ['emp-off', 'nobody', undefined, 5, { id: 'emp-a' }]) assert.equal(gate.switchToEmployee(id).ok, false);
+  assert.equal(gate.isAdmin(), true);
+});
+
+test('only an admin session may use the PIN-free switch', () => {
+  forbidden(() => setupGate(null).gate.switchToEmployee('emp-a'));
+  const { gate } = setupGate('employee', { employeeId: 'emp-a', employeeName: 'A' });
+  forbidden(() => gate.switchToEmployee('emp-b'));
+  assert.equal(gate.current().employeeId, 'emp-a');
+});
+
+test('the sync state sent to the window hides the real code from everyone but the admin', () => {
+  const { gate } = setupGate('employee', { employeeId: 'emp-a' });
+  const state = { code: 'P2P-REAL-CODE', peers: [], peerCount: 0 };
+  assert.equal(gate.maskSyncState(state).code, SYNC_CODE_MASK);
+  assert.equal(gate.maskSyncState({ ...state, code: '' }).code, '');
+  gate.startSession('admin');
+  assert.equal(gate.maskSyncState(state).code, 'P2P-REAL-CODE');
+});
+
+// ===== قفل المحاولات الخاطئة يبقى بعد إعادة التشغيل =====
+const { Throttle } = require('../auth');
+
+const MIN = 60000;
+/** ساعة الجهاز وساعة التشغيل منفصلتان، وكل boot تشغيل جديد على القاعدة نفسها */
+function throttleClock(db) {
+  const c = { wall: Date.parse('2026-12-29T10:00:00Z'), up: 5000 };
+  c.pass = (ms) => ((c.wall += ms), (c.up += ms));
+  c.boot = () => ((c.up = 0), new Throttle(db, { wallNow: () => c.wall, now: () => c.up }));
+  return c;
+}
+const fail = (throttle, times, key = 'admin') => {
+  let ms;
+  for (let i = 0; i < times; i++) ms = throttle.failure(key);
+  return ms;
+};
+
+test('wrong attempts and the lock survive a restart', () => {
+  const c = throttleClock(setup());
+  let throttle = c.boot();
+  assert.equal(fail(throttle, 4), 0);
+  throttle = c.boot();
+  assert.equal(throttle.failure('admin'), 30000);
+  c.pass(10000);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), 20000);
+  assert.equal(throttle.remaining('emp:emp-a'), 0);
+  c.pass(20000);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), 0);
+  assert.equal(throttle.failure('admin'), 60000);
+});
+
+test('a correct PIN after a restart clears the saved counter', () => {
+  const { db, gate } = setupGate();
+  for (let i = 0; i < 4; i++) gate.attempt('admin', () => false);
+  const reopened = () => new AuthGate({ db, readSettings: gate.readSettings });
+  assert.equal(reopened().attempt('admin', () => true).ok, true);
+  assert.equal(reopened().attempt('admin', () => false).lockedMs, 0);
+});
+
+test('setting the device clock back never locks longer than the longest lock', () => {
+  const c = throttleClock(setup());
+  let throttle = c.boot();
+  assert.equal(fail(throttle, 30), 15 * MIN);
+  c.wall -= 365 * 24 * 60 * MIN;
+  c.pass(5 * MIN);
+  assert.equal(throttle.remaining('admin'), 10 * MIN);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), 15 * MIN);
+  // إعادة التشغيل مرة ثانية لا تبدأ المدة من جديد
+  c.pass(14 * MIN);
+  throttle = c.boot();
+  assert.equal(throttle.remaining('admin'), MIN);
+  c.pass(MIN);
+  assert.equal(throttle.remaining('admin'), 0);
+});
+
+test('damaged lock data never keeps anyone out', () => {
+  const values = ['not json', 'null', '5', '"x"', '[]', '{"admin":null}', '{"admin":{"failures":"9","lockedUntil":1}}', '{"admin":{"failures":9}}', '{"admin":{"failures":-1,"lockedUntil":9e15}}'];
+  for (const value of values) {
+    const { db, gate } = setupGate();
+    db.prepare("INSERT INTO settings (key, value) VALUES ('authThrottle', ?)").run(value);
+    assert.deepEqual(gate.attempt('admin', () => true), { ok: true, lockedMs: 0 }, value);
+  }
+  const db = setup();
+  db.prepare("INSERT INTO settings (key, value) VALUES ('authThrottle', ?)").run('{"admin":{"failures":1e300,"lockedUntil":9e15}}');
+  assert.ok(new Throttle(db).remaining('admin') <= 15 * MIN);
+});
+
+test('the saved lock stays on this device: not in the window, the export, sync or a digest', () => {
+  const { db, gate } = setupGate();
+  const syncData = createSyncData(db);
+  const digest = () => JSON.stringify(syncData.digest.root());
+  const before = digest();
+  for (let i = 0; i < 5; i++) gate.attempt('admin', () => false);
+  assert.ok(db.prepare("SELECT value FROM settings WHERE key = 'authThrottle'").get());
+  // التصدير يأخذ الإعدادات كما تصل الواجهة
+  for (const out of [syncData.readSettingsForRenderer({ reveal: true }), syncData.takeSnapshot(), syncData.takeDelta({ rows: [], tombstones: [], settings: true })]) {
+    assert.ok(!JSON.stringify(out).includes('authThrottle'));
+  }
+  assert.equal(digest(), before);
+
+  // لا يُمحى ولا يُستبدل بإعدادات واردة أو مستوردة
+  const incoming = { ...syncData.readSettings(), authThrottle: {} };
+  const stamp = '2099-01-01T00:00:00.000Z';
+  syncData.writeSettings(incoming);
+  syncData.mergeSnapshot({ settings: incoming, settingsMeta: { authThrottle: stamp } });
+  syncData.adoptSnapshot({ ...syncData.takeSnapshot(), settings: incoming });
+  assert.ok(new Throttle(db).remaining('admin') > 0);
+});
+
+// ===== السند المصروف نهائي =====
+const { assertSettlementWrite, assertSettlementsKept } = require('../permissions');
+
+test('a paid settlement never goes back or changes, whoever asks', () => {
+  const db = setup();
+  T.upsertRows(db, 'settlements', [settlement({ status: 'paid', adminConfirmedAt: '2026-12-25T08:00:00.000Z' })]);
+  const saved = T.listRows(db, 'settlements')[0];
+  const refused = (over) => assert.throws(() => assertSettlementWrite(db, { ...saved, ...over }), (e) => e.code === 'SETTLEMENT_PAID', JSON.stringify(over));
+  for (const over of [
+    { status: 'pending', adminConfirmedAt: null }, { status: 'confirmed' }, { amount: 5 }, { amount: 1, grossRevenue: 4 }, { voucherNo: 'SF-20261224-009' },
+    { employeeId: 'emp-b' }, { periodEnd: '2026-12-23' },
+    // شاشة قديمة تصرفه مرة ثانية
+    { adminConfirmedAt: '2026-12-26T08:00:00.000Z' },
+  ]) refused(over);
+  assertSettlementWrite(db, saved);
+});
+
+test('paying a pending or confirmed settlement still works', () => {
+  const db = setup();
+  for (const status of ['pending', 'confirmed']) {
+    T.upsertRows(db, 'settlements', [settlement({ id: `set-${status}`, status, voucherNo: 'SF-20261224-001' })]);
+    assertSettlementWrite(db, settlement({ id: `set-${status}`, status: 'paid', voucherNo: 'SF-20261224-001', adminConfirmedAt: '2026-12-25T08:00:00.000Z' }));
+  }
+});
+
+test('deleting or replacing the list cannot drop a paid settlement', () => {
+  const db = setup();
+  T.upsertRows(db, 'settlements', [settlement({ id: 'p', status: 'paid' }), settlement({ id: 'q' })]);
+  const paid = (fn) => assert.throws(fn, (e) => e.code === 'SETTLEMENT_PAID');
+  paid(() => assertSettlementsKept(db, ['p']));
+  assertSettlementsKept(db, ['q', 'missing']);
+});
+
+test('a settlement saved without a text id does not stop the next voucher', () => {
+  const db = setup();
+  T.upsertRows(db, 'financial_entries', [entry()]);
+  // كما يصل من نسخة مستوردة: SQLite تقبل المفتاح الفارغ
+  T.replaceTable(db, 'settlements', [settlement({ id: undefined, employeeId: 'emp-b' }), settlement({ id: null, employeeId: 'emp-b' })]);
+  assert.equal(T.listRows(db, 'settlements').length, 2);
+  assertEmployeeMayWrite(db, sessionA, 'settlements', settlement());
+});
+
+test('a new voucher number follows the office format; saved ones stay as they are', () => {
+  const db = setup();
+  const fresh = (voucherNo) => settlement({ id: 'set-new', voucherNo });
+  for (const good of ['SF-20261224-001', 'SF-20261224-1000']) assertSettlementWrite(db, fresh(good));
+  for (const bad of ['V', '', undefined, 5, '=HYPERLINK("x")', 'SF-20261224-1', 'SF-20261223-001', 'SF-20261224-001 ', 'x'.repeat(5000)]) {
+    assert.throws(() => assertSettlementWrite(db, fresh(bad)), (e) => e.code === 'INVALID_ROW', String(bad));
+  }
+  T.upsertRows(db, 'settlements', [settlement({ voucherNo: 'قديم 7' })]);
+  assertSettlementWrite(db, settlement({ voucherNo: 'قديم 7', status: 'paid' }));
+  assert.throws(() => assertSettlementWrite(db, settlement({ voucherNo: 'جديد 7' })), (e) => e.code === 'INVALID_ROW');
+});
+
+test('the voucher numbers the app builds are accepted', () => {
+  const db = setup();
+  const [row] = settlementLib.buildDayCloseSettlements({ entries: [entry()], employees: [EMP_A], settlements: [], date: '2026-12-24', now: new Date().toISOString() });
+  assertSettlementWrite(db, row);
+});
+
+test('employee adds entries for the current day only, with a margin around midnight', () => {
+  const db = setup();
+  const add = (date, now, over) => assertEmployeeMayWrite(db, sessionA, 'financial_entries', entry({ id: 'new', date, ...over }), now);
+  const at = (d, h, m) => new Date(2026, 11, d, h, m);
+  add('2026-12-24', at(24, 12, 0));
+  add('2026-12-24', at(25, 0, 4));
+  add('2026-12-25', at(24, 23, 57));
+  for (const [date, now] of [['2026-12-23', at(24, 12, 0)], ['2026-12-25', at(24, 12, 0)], ['2026-12-24', at(25, 0, 6)], ['2020-01-01', at(24, 12, 0)]]) forbidden(() => add(date, now));
+  // معاملة محفوظة من يوم سابق يبقى بيانها قابلاً للتصحيح
+  T.upsertRows(db, 'financial_entries', [entry({ id: 'old' })]);
+  add('2026-12-24', at(26, 12, 0), { id: 'old', statement: 'fixed' });
+});
+
+test('an older entry synced from another device is still accepted', () => {
+  const db = setup();
+  const other = setup();
+  T.upsertRows(other, 'financial_entries', [entry({ id: 'late', date: '2026-11-01' })]);
+  assert.ok(T.mergeTablesSnapshot(db, T.takeTablesSnapshot(other)) > 0);
+  assert.equal(T.listRows(db, 'financial_entries')[0].id, 'late');
 });

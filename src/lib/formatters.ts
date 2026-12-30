@@ -12,8 +12,18 @@
 import { PaymentMethod } from '../types';
 import { getTranslation, Language } from './i18n';
 
-/** العملة الافتراضية الموحّدة للمكتب الجديد والتنسيقات */
+/** عملة التنسيقات، وعملة المكتب القائم الذي لم تُحفظ له عملة. لا تُغيَّر: تغييرها يبدّل عملة مكاتب قائمة */
 export const DEFAULT_CURRENCY = 'ر.س';
+
+/** عملة المكتب الجديد عند إنشائه */
+export const NEW_OFFICE_CURRENCY = 'ر.ق';
+
+/** العملات المعروضة للاختيار. القيمة المحفوظة خارجها تبقى كما هي وتُضاف خياراً في الإعدادات */
+export const OFFICE_CURRENCIES = [
+  { value: 'ر.ق', labelKey: 'currencyQar' },
+  { value: 'ر.س', labelKey: 'currencySar' },
+  { value: 'د.إ', labelKey: 'currencyAed' },
+] as const;
 
 /**
  * locale موحّد للأرقام والتواريخ: أرقام لاتينية (0-9) في الواجهتين العربية والإنجليزية
@@ -93,16 +103,6 @@ export function formatPeriod(from: string, to: string, lang: Language = 'ar'): s
   return from === to ? formatShortDate(to, lang) : `${formatShortDate(from, lang)} – ${formatShortDate(to, lang)}`;
 }
 
-/**
- * اسم مختصر للجداول والشرائح: الاسم الأول + اسم العائلة (آخر كلمة).
- * "عبدالرحمن بن عبدالعزيز آل عبدالكريم القحطاني" ← "عبدالرحمن القحطاني". الاسم الكامل يُعرض في title.
- */
-export function shortName(fullName: string): string {
-  const parts = (fullName || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length <= 2) return parts.join(' ');
-  return `${parts[0]} ${parts[parts.length - 1]}`;
-}
-
 export function formatTimeArabic(timeStr: string, lang: Language = 'ar'): string {
   if (!timeStr) return '';
   const [hours, minutes] = timeStr.split(':');
@@ -138,25 +138,13 @@ export function getCurrentTimeString(): string {
 }
 
 export function getPaymentMethodLabel(method: PaymentMethod, lang: Language = 'ar'): string {
-  if (lang === 'en') {
-    switch (method) {
-      case 'cash':
-        return 'Cash';
-      case 'card':
-        return 'Card (Mada)';
-      case 'transfer':
-        return 'Bank Transfer';
-      default:
-        return method;
-    }
-  }
   switch (method) {
     case 'cash':
-      return 'نقد';
+      return getTranslation(lang, 'paymentCash');
     case 'card':
-      return 'شبكة (مدى)';
+      return getTranslation(lang, 'paymentCard');
     case 'transfer':
-      return 'تحويل بنكي';
+      return getTranslation(lang, 'paymentTransfer');
     default:
       return method;
   }

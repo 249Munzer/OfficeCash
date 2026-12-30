@@ -12,7 +12,7 @@
  */
 import React, { useMemo, useState } from 'react';
 import { KeyRound, ShieldQuestion, CheckCircle2, Lock, X, AlertTriangle } from 'lucide-react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { OfficeSettings } from '../../types';
 import { makeT } from '../../lib/i18n';
 import {
@@ -347,19 +347,17 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
   };
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           transition={{ duration: 0.2 }}
           className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/70 backdrop-blur-md p-4"
         >
           <motion.div
             initial={{ opacity: 0, scale: 0.95, y: 12 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 12 }}
             transition={{ duration: 0.2 }}
             className="bg-white w-full max-w-md rounded-2xl shadow-2xl border border-slate-100 dark:bg-slate-900 dark:border-slate-800 p-6 space-y-4 relative"
           >
@@ -375,6 +373,6 @@ export const ForgotPasswordModal: React.FC<ForgotPasswordModalProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };

@@ -84,7 +84,7 @@ describe('TransactionsTable print', () => {
   });
 
   it('names the employee, service, payment method and search text', async () => {
-    expect(await print({ date: 'all', employee: 'e2', payment: 'card' })).toMatchObject({ ids: ['card'], filters: [{ label: t.employee, value: 'سالم' }, { label: t.paymentMethod, value: 'شبكة (مدى)' }] });
+    expect(await print({ date: 'all', employee: 'e2', payment: 'card' })).toMatchObject({ ids: ['card'], filters: [{ label: t.employee, value: 'سالم' }, { label: t.paymentMethod, value: 'بطاقة (جهاز الدفع)' }] });
   });
 
   it('names a deleted employee and service from the entries', async () => {

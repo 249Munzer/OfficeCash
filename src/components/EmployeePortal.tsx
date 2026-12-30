@@ -13,7 +13,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { AttendanceRecord, Employee, FinancialEntry, OfficeSettings, PaymentMethod, Service, Settlement } from '../types';
 import { attendanceForDay, clockInFor, endBreak, finishDay, startBreak } from '../lib/attendance';
 import type { EmployeePrefs } from '../lib/employeePrefs';
-import { formatCurrency, getTodayDateString, shortName } from '../lib/formatters';
+import { formatCurrency, getTodayDateString } from '../lib/formatters';
 import { makeT } from '../lib/i18n';
 import {
   buildRemainingDailySettlement,
@@ -44,7 +44,6 @@ interface EmployeePortalProps {
   settlements: Settlement[];
   isTodayClosed: boolean;
   currentRole: 'admin' | 'employee' | null;
-  onSelectEmployee: (empId: string) => void;
   onVerifyEmployeePin: (employeeId: string, pin: string) => Promise<boolean>;
   onAddEntry: (entry: {
     employeeId: string;
@@ -79,7 +78,6 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
   settlements,
   isTodayClosed,
   currentRole,
-  onSelectEmployee,
   onVerifyEmployeePin,
   onAddEntry,
   onAddAttendance,
@@ -249,7 +247,7 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
         </div>
         <div className="flex items-center gap-3 pb-3 min-w-0 text-sm">
           <span className="font-bold text-slate-900 truncate" title={activeEmployee?.name}>
-            {activeEmployee ? shortName(activeEmployee.name) : t('pleaseSelectEmployee')}
+            {activeEmployee?.name ?? t('pleaseSelectEmployee')}
           </span>
           <button
             type="button"
@@ -357,8 +355,6 @@ export const EmployeePortal: React.FC<EmployeePortalProps> = ({
           t={t}
           employees={employees.filter((e) => e.isActive)}
           activeEmployee={activeEmployee}
-          currentRole={currentRole}
-          onSelectEmployee={onSelectEmployee}
           onVerifyEmployeePin={onVerifyEmployeePin}
           onSwitchToAdmin={onSwitchToAdmin}
           onLogout={onLogout}

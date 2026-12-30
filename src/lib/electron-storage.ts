@@ -94,6 +94,7 @@ declare global {
       saveSettings: (settings: Partial<OfficeSettings>) => Promise<boolean>;
       authLoginAdmin: (pin: string) => Promise<DesktopLoginResult>;
       authLoginEmployee: (employeeId: string, pin: string) => Promise<DesktopLoginResult>;
+      authSwitchToEmployee: (employeeId: string) => Promise<DesktopLoginResult>;
       authVerifyEmployeePin: (employeeId: string, pin: string) => Promise<{ ok: boolean; lockedMs: number }>;
       authChangeEmployeePin: (
         currentPin: string,
@@ -147,6 +148,11 @@ export interface DesktopLoginResult {
  */
 export function desktopAuth() {
   return isElectron() && typeof window.electronAPI!.authLoginAdmin === 'function' ? window.electronAPI! : null;
+}
+
+/** رفض تغيير سند صُرف (من جهاز آخر أو شاشة لم تُحدَّث) */
+export function isSettlementPaidError(err: unknown): boolean {
+  return String(err instanceof Error ? err.message : err ?? '').includes('SETTLEMENT_PAID:');
 }
 
 /** رسالة رفض الصلاحية كما ترسلها العملية الرئيسية */

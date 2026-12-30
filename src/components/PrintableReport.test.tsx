@@ -44,6 +44,12 @@ describe('PrintableReport preview', () => {
     expect(offEscape).toHaveBeenCalled();
   });
 
+  it('keeps a spaced phone number in left-to-right order', () => {
+    reportPdf.mockReturnValue(new Promise(() => {}));
+    show({ settings: { ...settings, phone: '+974 3312 3456' } });
+    expect(screen.getByText('+974 3312 3456').getAttribute('dir')).toBe('ltr');
+  });
+
   it('explains a failed preview, keeps printing available, and retries', async () => {
     reportPdf.mockRejectedValueOnce(new Error('x')).mockResolvedValueOnce(new Uint8Array([1]));
     show();

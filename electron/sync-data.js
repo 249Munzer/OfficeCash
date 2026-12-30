@@ -11,7 +11,7 @@ const T = require('./tables');
 const { createDigest } = require('./sync-digest');
 
 // مفاتيح محلية لا تُعرض للواجهة ولا تُرسل عبر المزامنة
-const HIDDEN_KEYS = ['authSession', 'machineId', 'settingsUpdatedAt', 'settingsMeta'];
+const HIDDEN_KEYS = ['authSession', 'machineId', 'settingsUpdatedAt', 'settingsMeta', 'authThrottle'];
 // تفضيلات عرض خاصة بكل جهاز: تظهر للواجهة لكنها لا تُفرض على بقية الأجهزة
 // (كان تغيير موظف للغة أو المظهر على جهازه يغيّرها لكل أجهزة المكتب)
 const DEVICE_KEYS = ['theme', 'language', 'soundEffects'];

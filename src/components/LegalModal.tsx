@@ -15,7 +15,7 @@
  * @param {Function} props.onClose - إغلاق المودال
  */
 import React, { useEffect } from 'react';
-import { motion, AnimatePresence } from 'motion/react';
+import { motion } from 'motion/react';
 import { ShieldCheck, FileText, X, ScrollText } from 'lucide-react';
 import { makeT, translations } from '../lib/i18n';
 
@@ -60,13 +60,12 @@ export const LegalModal: React.FC<LegalModalProps> = ({
   }, [isOpen, onClose]);
 
   return (
-    <AnimatePresence>
+    <>
       {isOpen && (
         <motion.div
           className="fixed inset-0 z-[60] flex items-center justify-center bg-black/50 backdrop-blur-sm p-4"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
           onClick={onClose}
         >
           <motion.div
@@ -74,7 +73,6 @@ export const LegalModal: React.FC<LegalModalProps> = ({
             onClick={(e) => e.stopPropagation()}
             initial={{ scale: 0.95, opacity: 0, y: 16 }}
             animate={{ scale: 1, opacity: 1, y: 0 }}
-            exit={{ scale: 0.95, opacity: 0, y: 16 }}
             transition={{ duration: 0.22, ease: 'easeOut' }}
             className="w-full max-w-2xl max-h-[85vh] overflow-hidden rounded-2xl bg-white dark:bg-slate-900 shadow-2xl shadow-black/20 border border-slate-200 dark:border-slate-700 flex flex-col"
           >
@@ -134,6 +132,6 @@ export const LegalModal: React.FC<LegalModalProps> = ({
           </motion.div>
         </motion.div>
       )}
-    </AnimatePresence>
+    </>
   );
 };
